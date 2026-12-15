@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   EnvValidationError,
+  PLACEHOLDER_SECRET,
   apiEnvSchema,
+  migrateEnvSchema,
   parseEnv,
   providerEnvSchema,
   queueUrl,
@@ -161,5 +163,48 @@ describe('seedEnvSchema', () => {
         parseEnv(seedEnvSchema, { ...base, ADMIN_EMAIL: 'nope', ADMIN_PASSWORD: 'short' }),
       ).sort(),
     ).toEqual(['ADMIN_EMAIL', 'ADMIN_PASSWORD']);
+  });
+});
+
+describe('the placeholder password from .env.example', () => {
+  const placeholderUrl = `postgres://pk3d_app:${PLACEHOLDER_SECRET}@localhost:5432/pk3d`;
+  const seed = { ADMIN_EMAIL: 'a@example.org', ADMIN_PASSWORD: 'correct horse battery' };
+
+  it('is accepted in development, where the local database uses it', () => {
+    expect(() => parseEnv(migrateEnvSchema, { DATABASE_URL: placeholderUrl })).not.toThrow();
+    expect(() => parseEnv(seedEnvSchema, { ...seed, DATABASE_URL: placeholderUrl })).not.toThrow();
+  });
+
+  it('stops the migrate and seed commands in production, naming the variable and not its value', () => {
+    for (const run of [
+      () => parseEnv(migrateEnvSchema, { NODE_ENV: 'production', DATABASE_URL: placeholderUrl }),
+      () =>
+        parseEnv(seedEnvSchema, { ...seed, NODE_ENV: 'production', DATABASE_URL: placeholderUrl }),
+    ]) {
+      expect(issuesOf(run)).toEqual(['DATABASE_URL']);
+      expect(run).toThrow(/placeholder password/);
+      expect(run).not.toThrow(/pk3d_app:/);
+    }
+  });
+
+  it('is also refused in the owner URL of the migrate command', () => {
+    expect(
+      issuesOf(() =>
+        parseEnv(migrateEnvSchema, {
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgres://pk3d_app:real-secret@db:5432/pk3d',
+          DATABASE_MIGRATION_URL: `postgres://pk3d:${PLACEHOLDER_SECRET}@db:5432/pk3d`,
+        }),
+      ),
+    ).toEqual(['DATABASE_MIGRATION_URL']);
+  });
+
+  it('lets a production environment with real secrets through', () => {
+    const env = parseEnv(migrateEnvSchema, {
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgres://pk3d_app:real-secret@db:5432/pk3d',
+      DATABASE_MIGRATION_URL: 'postgres://pk3d:other-secret@db:5432/pk3d',
+    });
+    expect(env.DATABASE_MIGRATION_URL).toBe('postgres://pk3d:other-secret@db:5432/pk3d');
   });
 });

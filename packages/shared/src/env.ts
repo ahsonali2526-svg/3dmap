@@ -79,6 +79,32 @@ export function commaSeparated() {
   );
 }
 
+/**
+ * The password that .env.example and the development Compose file use for
+ * the local database. It is published in the repository, so it must never
+ * reach production.
+ */
+export const PLACEHOLDER_SECRET = 'change-me-local-only';
+
+/**
+ * `superRefine` step for a program's environment schema: with
+ * NODE_ENV=production, no variable may still contain the placeholder password
+ * from .env.example (on its own or inside a connection URL). The issue names
+ * the variable, never its value.
+ */
+export function rejectPlaceholderSecrets(env: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  if (env['NODE_ENV'] !== 'production') return;
+  for (const [name, value] of Object.entries(env)) {
+    if (typeof value === 'string' && value.includes(PLACEHOLDER_SECRET)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [name],
+        message: `still contains the placeholder password "${PLACEHOLDER_SECRET}" from .env.example; set a real secret before running in production`,
+      });
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Schema pieces
 // ---------------------------------------------------------------------------
@@ -197,13 +223,33 @@ export const workerEnvSchema = z.object({
 });
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;
 
-export const migrateEnvSchema = databaseEnvSchema.pick({ DATABASE_URL: true });
+export const migrateEnvSchema = z
+  .object({
+    ...runtimeEnvSchema.pick({ NODE_ENV: true }).shape,
+    /**
+     * What the running apps connect with. When `DATABASE_MIGRATION_URL` is
+     * set, this must name the application role (`pk3d_app`); the migrate
+     * command then makes its password the working one.
+     */
+    DATABASE_URL: urlWithProtocol(['postgres', 'postgresql']),
+    /**
+     * The role that owns the schema and runs migrations. Only the migrate
+     * command reads it. Without it, migrations run as `DATABASE_URL` and the
+     * application role is left without a password (single-role development
+     * set-ups; the apps refuse to start that way in production).
+     */
+    DATABASE_MIGRATION_URL: optionalUrlWithProtocol(['postgres', 'postgresql']),
+  })
+  .superRefine(rejectPlaceholderSecrets);
 export type MigrateEnv = z.infer<typeof migrateEnvSchema>;
 
-export const seedEnvSchema = z.object({
-  ...databaseEnvSchema.pick({ DATABASE_URL: true }).shape,
-  ...adminSeedEnvSchema.shape,
-});
+export const seedEnvSchema = z
+  .object({
+    ...runtimeEnvSchema.pick({ NODE_ENV: true }).shape,
+    ...databaseEnvSchema.pick({ DATABASE_URL: true }).shape,
+    ...adminSeedEnvSchema.shape,
+  })
+  .superRefine(rejectPlaceholderSecrets);
 export type SeedEnv = z.infer<typeof seedEnvSchema>;
 
 // ---------------------------------------------------------------------------

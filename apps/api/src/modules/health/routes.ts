@@ -74,8 +74,7 @@ export const healthRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = asyn
       const [database, valkey] = await Promise.all([
         timed(() => context.database.db.execute(sql`select 1`)),
         timed(async () => {
-          const answer = await context.valkey.ping();
-          if (answer !== 'PONG') throw new Error(`unexpected PING answer: ${answer}`);
+          await context.valkey.ping();
         }),
       ]);
       const ready = database.ok && valkey.ok;

@@ -1,4 +1,5 @@
 import type { TestProject } from 'vitest/node';
+import { provisionTestAppRole } from '@pk3d/db/testing';
 import { dockerAvailable, startPostgis, startValkey, type StartedService } from './containers';
 
 export interface TestServices {
@@ -65,6 +66,13 @@ export default async function setup(project: TestProject): Promise<() => Promise
 
   if (databaseUrl === undefined || valkeyUrl === undefined) {
     throw new Error('test services were not resolved');
+  }
+  // The app under test connects as the application role (pk3d_app), as in production.
+  try {
+    await provisionTestAppRole(databaseUrl);
+  } catch (error) {
+    await stopAll();
+    throw error;
   }
   project.provide('testServices', { databaseUrl, valkeyUrl });
   return stopAll;

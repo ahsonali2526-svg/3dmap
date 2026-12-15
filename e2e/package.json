@@ -8,7 +8,11 @@
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
     "e2e:ui": "playwright test --ui",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "stack:build": "docker compose --project-directory .. -p pk3d-e2e --env-file stack.env -f ../compose.prod.yaml build",
+    "stack:up": "docker compose --project-directory .. -p pk3d-e2e --env-file stack.env -f ../compose.prod.yaml up --detach --wait && docker compose --project-directory .. -p pk3d-e2e --env-file stack.env -f ../compose.prod.yaml run --rm seed",
+    "stack:logs": "docker compose --project-directory .. -p pk3d-e2e --env-file stack.env -f ../compose.prod.yaml logs --no-color",
+    "stack:down": "docker compose --project-directory .. -p pk3d-e2e --env-file stack.env -f ../compose.prod.yaml down --volumes --remove-orphans"
   },
   "devDependencies": {
     "@pk3d/config": "workspace:*",

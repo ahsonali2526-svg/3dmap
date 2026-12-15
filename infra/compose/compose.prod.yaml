@@ -1,0 +1,281 @@
+# Production stack: everything needed to serve the app from one server.
+#
+#   internet ──► web (Caddy: TLS, static app, reverse proxy) ──► api ──► postgres
+#                                                          worker ──┘└─► valkey
+#
+# Run it from the repository root, where compose.prod.yaml includes this file
+# and reads the root ".env" (see .env.example and docs/DEPLOYMENT.md):
+#
+#   docker compose -f compose.prod.yaml build
+#   docker compose -f compose.prod.yaml up -d --wait
+#   docker compose -f compose.prod.yaml run --rm seed      (first install only)
+#
+# Rules this file keeps:
+#   - only "web" publishes ports;
+#   - PostgreSQL and Valkey live on the "data" network, which has no route to
+#     or from the outside and which "web" (and any later service that parses
+#     untrusted input) does not join; Valkey also requires a password;
+#   - the running apps connect to PostgreSQL as the restricted role "pk3d_app"
+#     (no superuser, owns nothing, INSERT + SELECT only on the audit log).
+#     Only the one-shot "migrate" job holds the owner's credentials;
+#   - each container gets only the variables it needs (the admin seed password,
+#     for instance, reaches the "seed" job and nothing else);
+#   - app containers run as unprivileged users, read-only, with no capabilities;
+#   - "migrate" must finish successfully before api and worker start.
+#
+# Later services (martin, photon, valhalla, nodeodm, glitchtip, collab) are
+# added in the phase that first uses them, in compose.services.yaml; see the
+# roadmap in README.md. Nothing here refers to them yet.
+
+name: pk3d
+
+x-build-defaults: &build-defaults
+  context: ../..
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  init: true
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: '5'
+
+# Addresses inside the stack. Nothing URL-encodes the passwords: keep
+# POSTGRES_PASSWORD, APP_DATABASE_PASSWORD and VALKEY_PASSWORD to letters,
+# digits, "-", "_", "." and "~".
+#
+# Two database roles:
+#   owner  POSTGRES_USER, the role the image creates (a superuser). Owns the
+#          schema. Used by the "migrate" job only.
+#   app    pk3d_app, created by migration 0003 and given APP_DATABASE_PASSWORD
+#          by the migrate job on every start. Used by api, worker and seed.
+x-owner-database-url: &owner-database-url postgres://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}
+x-app-database-url: &app-database-url postgres://pk3d_app:${APP_DATABASE_PASSWORD:?set APP_DATABASE_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}
+x-valkey-url: &valkey-url redis://:${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env}@valkey:6379
+
+# Optional provider keys and error reporting, shared by api and worker. An
+# empty value switches the feature off ("Add a key to enable").
+x-provider-env: &provider-env
+  GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+  CESIUM_ION_TOKEN: ${CESIUM_ION_TOKEN:-}
+  SATELLITE_PROVIDER: ${SATELLITE_PROVIDER:-}
+  SATELLITE_API_KEY: ${SATELLITE_API_KEY:-}
+  TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
+  MAPILLARY_ACCESS_TOKEN: ${MAPILLARY_ACCESS_TOKEN:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+
+services:
+  postgres:
+    build:
+      context: ../docker
+      dockerfile: postgres.Dockerfile
+    image: pk3d-postgres:${PK3D_VERSION:-local}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    volumes:
+      # PostgreSQL 18 images keep data under /var/lib/postgresql/18/docker.
+      - pgdata:/var/lib/postgresql
+    shm_size: 256mb
+    # Give PostgreSQL time to finish a clean shutdown checkpoint.
+    stop_grace_period: 60s
+    security_opt: ['no-new-privileges:true']
+    networks: [data]
+    restart: unless-stopped
+    logging: *logging
+
+  valkey:
+    image: valkey/valkey:9.2-alpine
+    # One instance serves cache, pub/sub and the BullMQ queues in Phase 0, so it
+    # runs with the policy the queues require (noeviction) and an append-only
+    # file so scheduled jobs survive a restart.
+    command: ['valkey-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    environment:
+      # Every client must authenticate. The image's entrypoint appends these
+      # flags to the command above; the same password is in the URLs that api
+      # and worker are given.
+      VALKEY_EXTRA_FLAGS: --requirepass ${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env}
+      # Read by valkey-cli in the health check below.
+      REDISCLI_AUTH: ${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env}
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'valkey-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    security_opt: ['no-new-privileges:true']
+    networks: [data]
+    restart: unless-stopped
+    logging: *logging
+
+  # One-shot: applies pending SQL migrations as the owner, then makes
+  # APP_DATABASE_PASSWORD the password of the application role (pk3d_app), then
+  # exits. api and worker wait for it. It is the API image, which carries the
+  # migrations of its release. To rotate the application password: change it in
+  # .env and run "up -d" again.
+  migrate:
+    build:
+      <<: *build-defaults
+      dockerfile: infra/docker/api.Dockerfile
+    image: pk3d-api:${PK3D_VERSION:-local}
+    working_dir: /app/db
+    command: ['node_modules/.bin/tsx', 'src/cli/migrate.ts']
+    environment:
+      NODE_ENV: production
+      DATABASE_MIGRATION_URL: *owner-database-url
+      DATABASE_URL: *app-database-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+    <<: *hardening
+    tmpfs: ['/tmp']
+    networks: [data]
+    restart: 'no'
+    logging: *logging
+
+  # One-shot, run by hand on first install: creates the first administrator
+  # from ADMIN_EMAIL / ADMIN_PASSWORD. Idempotent; never changes an existing
+  # account. Not started by "up" (profile "setup"):
+  #   docker compose -f compose.prod.yaml run --rm seed
+  seed:
+    profiles: [setup]
+    image: pk3d-api:${PK3D_VERSION:-local}
+    working_dir: /app/db
+    command: ['node_modules/.bin/tsx', 'src/cli/seed.ts']
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: *app-database-url
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrator}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    <<: *hardening
+    tmpfs: ['/tmp']
+    networks: [data]
+    restart: 'no'
+    logging: *logging
+
+  api:
+    image: pk3d-api:${PK3D_VERSION:-local}
+    environment:
+      <<: *provider-env
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      API_HOST: 0.0.0.0
+      API_PORT: '3000'
+      # Exactly one proxy (Caddy) sits in front of the API.
+      TRUST_PROXY_HOPS: '1'
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
+      DATABASE_URL: *app-database-url
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+      VALKEY_URL: *valkey-url
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-300}
+      AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-10}
+      AUTH_ATTEMPTS_PER_ACCOUNT: ${AUTH_ATTEMPTS_PER_ACCOUNT:-10}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    <<: *hardening
+    tmpfs: ['/tmp']
+    # "edge" is where Caddy reaches it and its way out to providers.
+    networks: [edge, data]
+    stop_grace_period: 20s
+    restart: unless-stopped
+    logging: *logging
+
+  worker:
+    build:
+      <<: *build-defaults
+      dockerfile: infra/docker/worker.Dockerfile
+    image: pk3d-worker:${PK3D_VERSION:-local}
+    environment:
+      <<: *provider-env
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: *app-database-url
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+      VALKEY_URL: *valkey-url
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    <<: *hardening
+    tmpfs: ['/tmp']
+    # "egress" is its way out to providers and error reporting; nothing else is on it.
+    networks: [data, egress]
+    # Running jobs are allowed to finish (the worker's own limit is 30 s).
+    stop_grace_period: 40s
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    build:
+      <<: *build-defaults
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        # Public by definition (they end up in the browser bundle). Optional.
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_SENTRY_ENVIRONMENT: ${VITE_SENTRY_ENVIRONMENT:-production}
+    image: pk3d-web:${PK3D_VERSION:-local}
+    environment:
+      # "http://" = plain HTTP on any host name; a domain = automatic HTTPS.
+      SITE_ADDRESS: ${SITE_ADDRESS:-http://}
+      API_UPSTREAM: api:3000
+      CSP_CONNECT_SRC: ${CSP_CONNECT_SRC:-}
+    ports:
+      # Caddy listens on 8080/8443 inside the container (it has no privileges).
+      - '${HTTP_PORT:-80}:8080'
+      - '${HTTPS_PORT:-443}:8443'
+      - '${HTTPS_PORT:-443}:8443/udp'
+    volumes:
+      # Certificates and ACME account keys. Losing this volume means new
+      # certificates are requested, which Let's Encrypt rate-limits.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    <<: *hardening
+    tmpfs: ['/tmp']
+    # Not on "data": Caddy can reach the API and nothing behind it.
+    networks: [edge]
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  # Caddy <-> API. An ordinary bridge, so it also carries the API's outbound calls.
+  edge:
+  # PostgreSQL and Valkey with the services that use them. "internal": no route
+  # to or from outside the host's Docker network, and no published ports.
+  data:
+    internal: true
+  # Outbound access for the worker (provider feeds from Phase 4, error reporting).
+  egress:
+
+volumes:
+  pgdata:
+  valkey-data:
+  caddy-data:
+  caddy-config:

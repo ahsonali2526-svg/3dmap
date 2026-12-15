@@ -89,6 +89,18 @@
     "description": "Create accounts, change roles and disable access. Every change is recorded in the audit log.",
     "add": "Add user",
     "tableCaption": "All accounts",
+    "search": {
+      "label": "Search accounts by name or email address",
+      "placeholder": "Search by name or email",
+      "noMatch": "No account matches “{{search}}”."
+    },
+    "range": "Showing {{first}}–{{last}} of {{total}} accounts",
+    "pagination": {
+      "label": "Pages of accounts",
+      "previous": "Previous",
+      "next": "Next",
+      "position": "Page {{page}} of {{pages}}"
+    },
     "columns": {
       "name": "Name",
       "email": "Email",
@@ -225,7 +237,7 @@
     "updateTitle": "A new version is available",
     "updateBody": "Reload to use the latest version.",
     "reload": "Reload",
-    "offlineReady": "The app is ready to open without a connection"
+    "installed": "Installed. The app will load faster next time."
   },
   "toast": {
     "regionLabel": "Notification"

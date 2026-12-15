@@ -8,6 +8,7 @@ import {
   type AuditEntry,
   type Database,
   type DatabaseOrTransaction,
+  users,
 } from '@pk3d/db';
 import type { AuditItem } from '@pk3d/shared';
 import type { AuthContext } from '../../auth/session';
@@ -36,6 +37,7 @@ export interface AuditEvent {
 export const AUDIT_ACTIONS = [
   'auth.login',
   'auth.login_failed',
+  'auth.login_throttled',
   'auth.logout',
   'auth.password_change',
   'auth.password_change_failed',
@@ -182,6 +184,8 @@ export async function listAudit(db: Database, query: AuditQuery): Promise<AuditP
       id: auditLog.id,
       occurredAt: occurredAtText,
       actorUserId: auditLog.actorUserId,
+      // Null for system/anonymous rows and once the account has been deleted.
+      actorEmail: users.email,
       actorRole: auditLog.actorRole,
       action: auditLog.action,
       targetType: auditLog.targetType,
@@ -193,6 +197,7 @@ export async function listAudit(db: Database, query: AuditQuery): Promise<AuditP
       requestId: auditLog.requestId,
     })
     .from(auditLog)
+    .leftJoin(users, eq(users.id, auditLog.actorUserId))
     .where(conditions.length === 0 ? undefined : and(...conditions))
     .orderBy(desc(auditLog.occurredAt), desc(auditLog.id))
     .limit(query.limit + 1);

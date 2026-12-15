@@ -1,0 +1,185 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# A newer push to the same branch or pull request replaces the run in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Research (docs/research/04) recommends Node 24 LTS for CI and images.
+  NODE_VERSION: '24'
+  TURBO_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+
+jobs:
+  # -------------------------------------------------------------------------
+  # Lint, typecheck, unit + integration tests, build
+  # -------------------------------------------------------------------------
+  check:
+    name: Lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    # Real services for the integration tests (apps/api, apps/worker, packages/db).
+    services:
+      postgres:
+        image: postgis/postgis:18-3.7
+        env:
+          POSTGRES_USER: pk3d
+          POSTGRES_PASSWORD: pk3d
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --host 127.0.0.1 --username pk3d --dbname postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+          --health-start-period 20s
+      valkey:
+        image: valkey/valkey:9.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      # A second instance for the worker's tests alone. The API and worker
+      # suites run at the same time, and pub/sub channels are shared by every
+      # logical database of one instance: on a shared server each suite would
+      # receive the other's realtime events.
+      valkey-worker:
+        image: valkey/valkey:9.2-alpine
+        env:
+          # What BullMQ requires of the instance holding its queues.
+          VALKEY_EXTRA_FLAGS: --maxmemory-policy noeviction
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      # With these set, the test suites use the service containers above. With
+      # CI=true they fail, instead of skipping, if a service is unreachable.
+      # Scratch databases are created on the PostgreSQL server by its superuser;
+      # the code under test connects as the restricted role pk3d_app.
+      TEST_DATABASE_URL: postgres://pk3d:pk3d@127.0.0.1:5432/postgres
+      TEST_VALKEY_URL: redis://127.0.0.1:6379
+      TEST_WORKER_VALKEY_URL: redis://127.0.0.1:6380
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      # Reads the pnpm version from "packageManager" in package.json.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit and integration tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+  # -------------------------------------------------------------------------
+  # Docker images + end-to-end tests against the built production stack
+  # -------------------------------------------------------------------------
+  e2e:
+    name: Docker images and end-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate the Compose files
+        run: |
+          docker compose version
+          docker compose -f compose.yaml config --quiet
+          docker compose --env-file e2e/stack.env -f compose.prod.yaml config --quiet
+
+      # Builds every image of the production stack: postgres, api (also used
+      # for migrate and seed), worker and web.
+      - name: Build all Docker images
+        run: pnpm --filter @pk3d/e2e run stack:build
+
+      # Starts the stack, waits until every service is healthy (the migrate
+      # job must have succeeded), then seeds the test administrator.
+      - name: Start the stack
+        run: pnpm --filter @pk3d/e2e run stack:up
+
+      - name: Smoke test through Caddy
+        run: |
+          curl --fail --silent --show-error http://localhost:8080/api/health
+          curl --fail --silent --show-error http://localhost:8080/api/ready
+          curl --fail --silent --show-error --output /dev/null http://localhost:8080/
+
+      - name: Install the Playwright browser
+        run: pnpm --filter @pk3d/e2e exec playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        run: pnpm e2e
+
+      # The directory is git-ignored and Playwright only creates it once tests
+      # start; when the stack itself failed to come up it does not exist yet.
+      - name: Collect container logs
+        if: ${{ failure() }}
+        run: |
+          mkdir -p e2e/test-results
+          pnpm --filter @pk3d/e2e --silent run stack:logs > e2e/test-results/stack.log 2>&1 || true
+
+      # Traces, screenshots and videos are kept for failed tests only
+      # (see e2e/playwright.config.ts).
+      - name: Upload Playwright traces and report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Stop the stack
+        if: ${{ always() }}
+        run: pnpm --filter @pk3d/e2e run stack:down

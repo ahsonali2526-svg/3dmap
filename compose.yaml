@@ -1,0 +1,8 @@
+# Development: PostgreSQL + PostGIS and Valkey for apps run with "pnpm dev".
+#   docker compose up -d --wait
+# The services are defined in infra/compose/compose.yaml; variables used there
+# are read from the ".env" next to this file when it exists (all have defaults).
+name: pk3d-dev
+
+include:
+  - infra/compose/compose.yaml

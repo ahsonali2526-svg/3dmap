@@ -8,7 +8,8 @@ import { requirePermission } from './auth';
 export const DOCS_PATH = '/api/docs';
 
 /** The API serves JSON only, so by default nothing may be loaded or framed. */
-export const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+export const API_CSP =
+  "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 /** Swagger UI needs its own same-origin scripts, styles and images. */
 const DOCS_CSP =
@@ -57,8 +58,10 @@ export async function registerOpenApi(app: FastifyInstance, config: AppConfig): 
       ...(guard === undefined
         ? {}
         : {
-            preHandler: function docsGuard(request, reply) {
-              return guard.call(this, request, reply);
+            preHandler: function docsGuard(request, reply, done) {
+              guard.call(this, request, reply).then(() => {
+                done();
+              }, done);
             },
           }),
     },

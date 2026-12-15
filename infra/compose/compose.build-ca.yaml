@@ -1,0 +1,27 @@
+# Optional overlay: build the images behind a TLS-inspecting proxy.
+#
+# Some corporate and CI networks re-sign HTTPS with their own certificate
+# authority, and "pnpm fetch" inside the image build then fails with a
+# certificate error. This overlay passes that CA bundle to the builds as a
+# BuildKit secret: it is mounted for the install steps only and is not stored
+# in any image layer. It changes nothing at run time.
+#
+#   EXTRA_CA_FILE=/path/to/ca-bundle.crt \
+#     docker compose -f compose.prod.yaml -f infra/compose/compose.build-ca.yaml build
+#
+# Not needed on a normal network.
+
+services:
+  migrate:
+    build:
+      secrets: [extra_ca]
+  worker:
+    build:
+      secrets: [extra_ca]
+  web:
+    build:
+      secrets: [extra_ca]
+
+secrets:
+  extra_ca:
+    file: ${EXTRA_CA_FILE:?set EXTRA_CA_FILE to the CA bundle (PEM) to trust during builds}

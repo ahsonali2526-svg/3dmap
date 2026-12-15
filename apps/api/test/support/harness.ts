@@ -4,6 +4,7 @@ import pg from 'pg';
 import { pino } from 'pino';
 import { inject } from 'vitest';
 import { createDatabase, runMigrations, seedAdmin, type Database } from '@pk3d/db';
+import { testAppRoleUrl } from '@pk3d/db/testing';
 import { buildApp } from '../../src/app';
 import { loadConfig, type AppConfig } from '../../src/config/env';
 import type { ErrorReporter } from '../../src/sentry';
@@ -23,8 +24,16 @@ export const ADMIN = {
 export interface TestApp {
   app: FastifyInstance;
   config: AppConfig;
+  /** Connected as the application role (pk3d_app), like the app itself. */
   db: Database;
   databaseUrl: string;
+  /** Run statements as the role that owns the schema (DDL the application role may not do). */
+  asOwner: <T>(run: (client: pg.Client) => Promise<T>) => Promise<T>;
+  /**
+   * Make every INSERT into audit_log fail until the returned function is
+   * called: what a broken audit write looks like to the API.
+   */
+  breakAuditWrites: () => Promise<() => Promise<void>>;
   valkey: Valkey;
   valkeyUrl: string;
   /** Errors the app reported (what Sentry would have received). */
@@ -42,6 +51,7 @@ export interface TestAppOptions {
   /** Create the admin from `ADMIN`. Default true. */
   seed?: boolean;
   wsHeartbeatIntervalMs?: number;
+  wsSessionCheckIntervalMs?: number;
 }
 
 async function withAdminClient<T>(url: string, run: (client: pg.Client) => Promise<T>): Promise<T> {
@@ -66,8 +76,11 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
   await withAdminClient(adminUrl, (client) => client.query(`CREATE DATABASE ${name}`));
   const scratch = new URL(adminUrl);
   scratch.pathname = `/${name}`;
-  const databaseUrl = scratch.toString();
-  await runMigrations({ url: databaseUrl });
+  const ownerUrl = scratch.toString();
+  await runMigrations({ url: ownerUrl });
+  // Everything below (the app, the seed, the tests' own queries) connects as
+  // the restricted application role, exactly like the deployed API.
+  const databaseUrl = testAppRoleUrl(ownerUrl);
 
   const valkeyUrl = `${services.valkeyUrl}/${options.valkeyDb}`;
   const config = loadConfig({
@@ -112,14 +125,35 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
     ...(options.wsHeartbeatIntervalMs === undefined
       ? {}
       : { wsHeartbeatIntervalMs: options.wsHeartbeatIntervalMs }),
+    ...(options.wsSessionCheckIntervalMs === undefined
+      ? {}
+      : { wsSessionCheckIntervalMs: options.wsSessionCheckIntervalMs }),
   });
   await app.ready();
+
+  const asOwner: TestApp['asOwner'] = (run) => withAdminClient(ownerUrl, run);
 
   return {
     app,
     config,
     db: database.db,
     databaseUrl,
+    asOwner,
+    breakAuditWrites: async () => {
+      await asOwner(async (client) => {
+        await client.query(`
+          create function pk3d_test_fail() returns trigger language plpgsql as
+          $$ begin raise exception 'audit unavailable'; end; $$`);
+        await client.query(`
+          create trigger pk3d_test_fail before insert on audit_log
+          for each row execute function pk3d_test_fail()`);
+      });
+      return () =>
+        asOwner(async (client) => {
+          await client.query('drop trigger pk3d_test_fail on audit_log');
+          await client.query('drop function pk3d_test_fail()');
+        });
+    },
     valkey,
     valkeyUrl,
     reported,

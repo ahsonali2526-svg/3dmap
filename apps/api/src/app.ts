@@ -6,6 +6,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import sensible from '@fastify/sensible';
 import websocket from '@fastify/websocket';
+import { and, gt, inArray } from 'drizzle-orm';
 import Fastify, {
   LogController,
   type FastifyBaseLogger,
@@ -13,12 +14,13 @@ import Fastify, {
   type FastifyInstance,
 } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
-import type { DatabaseHandle } from '@pk3d/db';
+import { sessions, type DatabaseHandle } from '@pk3d/db';
 import { createAuth } from './auth/auth';
 import { createSessionResolver } from './auth/session';
 import type { AppConfig } from './config/env';
 import { SERVICE_NAME, type AppContext } from './context';
 import { AppError, forbidden } from './errors';
+import { clientRateLimitKey } from './lib/client-key';
 import { loggerOptions } from './logger';
 import { auditRoutes } from './modules/audit/routes';
 import { authRoutes } from './modules/auth/routes';
@@ -47,6 +49,8 @@ export interface BuildAppOptions {
   logger?: FastifyBaseLogger;
   /** WebSocket ping interval. Default 30 s. */
   wsHeartbeatIntervalMs?: number;
+  /** How often open WebSockets are re-checked against the sessions table. Default 60 s. */
+  wsSessionCheckIntervalMs?: number;
 }
 
 const BODY_LIMIT_BYTES = 1_048_576;
@@ -158,7 +162,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     // If Valkey cannot be reached the request fails (500) rather than slipping
     // through unlimited; /api/ready reports the outage.
     skipOnError: false,
-    keyGenerator: (request) => request.ip,
+    keyGenerator: (request) => clientRateLimitKey(request.ip),
     errorResponseBuilder: (_request, context) =>
       Object.assign(
         new AppError('rate_limited', `Too many requests. Try again in ${context.after}.`),
@@ -181,6 +185,16 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     ...(options.wsHeartbeatIntervalMs === undefined
       ? {}
       : { heartbeatIntervalMs: options.wsHeartbeatIntervalMs }),
+    ...(options.wsSessionCheckIntervalMs === undefined
+      ? {}
+      : { sessionCheckIntervalMs: options.wsSessionCheckIntervalMs }),
+    liveSessions: async (sessionIds) => {
+      const rows = await database.db
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(and(inArray(sessions.id, [...sessionIds]), gt(sessions.expiresAt, new Date())));
+      return new Set(rows.map((row) => row.id));
+    },
   });
   await app.register(websocket, {
     options: { maxPayload: WS_MAX_PAYLOAD_BYTES },

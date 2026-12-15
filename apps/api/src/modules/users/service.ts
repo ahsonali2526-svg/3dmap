@@ -131,7 +131,9 @@ async function lockAdminsAndRecheckActor(tx: Transaction, context: AuditContext)
   const admins = await tx
     .select({ id: users.id, role: users.role })
     .from(users)
-    .where(and(sql`${users.banned} is not true`, inArray(users.role, [...rolesFor('user:set-role')])))
+    .where(
+      and(sql`${users.banned} is not true`, inArray(users.role, [...rolesFor('user:set-role')])),
+    )
     .orderBy(asc(users.id))
     .for('update');
   const actor = admins.find((row) => row.id === context.actorUserId);

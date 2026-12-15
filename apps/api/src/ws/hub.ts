@@ -36,15 +36,33 @@ export interface RealtimeHubOptions {
   maxConnectionsPerUser?: number;
   /** Client messages allowed per 10 s before the connection is closed. Default 60. */
   maxMessagesPerWindow?: number;
+  /**
+   * Given the session ids of the open connections, answer the ones that still
+   * exist and have not expired. The hub asks every `sessionCheckIntervalMs`
+   * and drops the connections of every other session. This is the backstop
+   * for a revocation whose control message was lost (Valkey briefly down, or
+   * a session row removed by something other than the API).
+   */
+  liveSessions?: (sessionIds: readonly string[]) => Promise<ReadonlySet<string>>;
+  /** How often `liveSessions` is asked. Default 60 s. */
+  sessionCheckIntervalMs?: number;
 }
+
+/** The part of a `ws` socket the hub uses. */
+export type RealtimeSocket = Pick<
+  WebSocket,
+  'on' | 'send' | 'close' | 'terminate' | 'ping' | 'readyState' | 'bufferedAmount'
+>;
 
 export interface RealtimeHub {
   /** Subscribe to the Valkey channels. Resolves once Valkey has confirmed. */
   start: () => Promise<void>;
   /** Take ownership of an accepted, authenticated socket. */
-  attach: (socket: WebSocket, auth: AuthContext) => void;
+  attach: (socket: RealtimeSocket, auth: AuthContext) => void;
   /** Drop this instance's connections of a user (optionally only one session). Returns how many. */
-  disconnect: (control: Pick<RealtimeControl, 'userId' | 'sessionId'>) => number;
+  disconnect: (control: DisconnectTarget) => number;
+  /** Ask `liveSessions` now and drop the connections of sessions that are gone. Returns how many. */
+  checkSessions: () => Promise<number>;
   stats: () => { connections: number; subscriptions: Record<RealtimeTopic, number> };
   /** Close every connection (1001) and stop the heartbeat. */
   close: () => void;
@@ -52,7 +70,7 @@ export interface RealtimeHub {
 
 interface Connection {
   id: string;
-  socket: WebSocket;
+  socket: RealtimeSocket;
   auth: AuthContext;
   topics: Set<RealtimeTopic>;
   /** Set by each pong; cleared by each ping. */
@@ -60,6 +78,8 @@ interface Connection {
   windowStartedAt: number;
   messagesInWindow: number;
 }
+
+export type DisconnectTarget = Pick<RealtimeControl, 'userId' | 'sessionId'>;
 
 const MESSAGE_WINDOW_MS = 10_000;
 const OPEN = 1;
@@ -85,12 +105,15 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
   const maxBufferedBytes = options.maxBufferedBytes ?? 1_048_576;
   const maxConnectionsPerUser = options.maxConnectionsPerUser ?? 20;
   const maxMessagesPerWindow = options.maxMessagesPerWindow ?? 60;
+  const sessionCheckIntervalMs = options.sessionCheckIntervalMs ?? 60_000;
 
   const connections = new Map<string, Connection>();
   const byTopic = new Map<RealtimeTopic, Set<Connection>>(
     REALTIME_TOPIC_NAMES.map((topic) => [topic, new Set<Connection>()]),
   );
   let heartbeat: NodeJS.Timeout | undefined;
+  let sessionCheck: NodeJS.Timeout | undefined;
+  let checkingSessions = false;
   let closed = false;
 
   function send(connection: Connection, message: ServerMessage): void {
@@ -253,7 +276,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     }
   }
 
-  function disconnect(control: Pick<RealtimeControl, 'userId' | 'sessionId'>): number {
+  function disconnect(control: DisconnectTarget): number {
     let dropped = 0;
     for (const connection of connections.values()) {
       if (connection.auth.user.id !== control.userId) continue;
@@ -266,6 +289,27 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     return dropped;
   }
 
+  async function checkSessions(): Promise<number> {
+    const { liveSessions } = options;
+    if (liveSessions === undefined || checkingSessions || connections.size === 0) return 0;
+    checkingSessions = true;
+    try {
+      // Only connections open before the question was asked are judged by the answer.
+      const asked = [...connections.values()];
+      const live = await liveSessions([...new Set(asked.map((c) => c.auth.session.id))]);
+      let dropped = 0;
+      for (const connection of asked) {
+        if (live.has(connection.auth.session.id) || !connections.has(connection.id)) continue;
+        connection.socket.close(WS_CLOSE.SESSION_ENDED, 'session ended');
+        dropped += 1;
+      }
+      if (dropped > 0) logger.info({ dropped }, 'dropped websocket connections of ended sessions');
+      return dropped;
+    } finally {
+      checkingSessions = false;
+    }
+  }
+
   return {
     start: async () => {
       subscriber.on('message', onValkeyMessage);
@@ -275,6 +319,15 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       );
       heartbeat = setInterval(beat, heartbeatIntervalMs);
       heartbeat.unref();
+      if (options.liveSessions !== undefined) {
+        sessionCheck = setInterval(() => {
+          // A failed lookup (database briefly down) drops nobody; the next one retries.
+          checkSessions().catch((error: unknown) => {
+            logger.warn({ err: error }, 'could not re-check websocket sessions');
+          });
+        }, sessionCheckIntervalMs);
+        sessionCheck.unref();
+      }
     },
 
     attach: (socket, auth) => {
@@ -329,6 +382,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     },
 
     disconnect,
+    checkSessions,
 
     stats: () => ({
       connections: connections.size,
@@ -340,6 +394,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     close: () => {
       closed = true;
       if (heartbeat !== undefined) clearInterval(heartbeat);
+      if (sessionCheck !== undefined) clearInterval(sessionCheck);
       subscriber.off('message', onValkeyMessage);
       for (const connection of connections.values()) {
         connection.socket.close(WS_CLOSE.GOING_AWAY, 'server shutting down');

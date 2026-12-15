@@ -4,7 +4,6 @@ import { auditLog, sessions, users } from '@pk3d/db';
 import { apiErrorSchema, meResponseSchema, permissionsFor } from '@pk3d/shared';
 import {
   ADMIN,
-  ORIGIN,
   cookiesOf,
   createTestApp,
   get,
@@ -91,7 +90,9 @@ describe.skipIf(!hasServices)('authentication (real PostgreSQL + Valkey)', () =>
     });
     expect(response.statusCode).toBe(401);
     expect(apiErrorSchema.parse(response.json()).code).toBe('unauthenticated');
-    expect(response.cookies.find((cookie) => cookie.name.includes('session_token'))).toBeUndefined();
+    expect(
+      response.cookies.find((cookie) => cookie.name.includes('session_token')),
+    ).toBeUndefined();
 
     const [audit] = await auditRows('auth.login_failed');
     expect(audit).toMatchObject({
@@ -248,7 +249,9 @@ describe.skipIf(!hasServices)('self-registration with ALLOW_SIGNUP=true', () => 
       role: 'admin',
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({ user: { email: 'visitor@example.org', role: 'viewer' } });
+    expect(response.json()).toMatchObject({
+      user: { email: 'visitor@example.org', role: 'viewer' },
+    });
 
     const [row] = await t.db.select().from(users).where(eq(users.email, 'visitor@example.org'));
     expect(row?.role).toBe('viewer');
@@ -279,6 +282,51 @@ describe.skipIf(!hasServices)('self-registration with ALLOW_SIGNUP=true', () => 
       name: 'Short',
     });
     expect(response.statusCode).toBe(422);
+  });
+
+  describe('when the audit row cannot be written', () => {
+    let restore: () => Promise<void>;
+
+    beforeAll(async () => {
+      restore = await t.breakAuditWrites();
+    });
+
+    afterAll(async () => {
+      await restore();
+    });
+
+    it('sign-in fails with 500, hands out no cookie and leaves no session behind', async () => {
+      const before = await t.db.select().from(sessions);
+      const response = await postJson(t.app, '/api/auth/sign-in/email', ADMIN);
+      expect(response.statusCode).toBe(500);
+      expect(apiErrorSchema.parse(response.json()).code).toBe('internal_error');
+      expect(response.body).not.toContain('audit unavailable');
+      expect(response.cookies).toEqual([]);
+      expect(await t.db.select().from(sessions)).toHaveLength(before.length);
+    });
+
+    it('sign-up fails with 500 and the account it created is removed again', async () => {
+      const response = await postJson(t.app, '/api/auth/sign-up/email', {
+        email: 'unaudited@example.org',
+        password: 'a long enough password',
+        name: 'Unaudited',
+      });
+      expect(response.statusCode).toBe(500);
+      expect(response.cookies).toEqual([]);
+      expect(
+        await t.db.select().from(users).where(eq(users.email, 'unaudited@example.org')),
+      ).toEqual([]);
+    });
+  });
+
+  it('works again once audit rows can be written, including for the address that failed', async () => {
+    expect((await postJson(t.app, '/api/auth/sign-in/email', ADMIN)).statusCode).toBe(200);
+    const response = await postJson(t.app, '/api/auth/sign-up/email', {
+      email: 'unaudited@example.org',
+      password: 'a long enough password',
+      name: 'Audited After All',
+    });
+    expect(response.statusCode).toBe(200);
   });
 });
 
@@ -330,4 +378,3 @@ describe.skipIf(!hasServices)('cookies in production', () => {
     expect((await get(t.app, '/api/docs/json', cookie)).statusCode).toBe(200);
   });
 });
-

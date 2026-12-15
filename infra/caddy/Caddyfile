@@ -1,0 +1,137 @@
+# Caddy: the only public entry point of the stack.
+#
+#   /api, /api/*  -> api:3000 (REST)
+#   /ws           -> api:3000 (WebSocket)
+#   everything else: the built web app in /srv, with single-page-app fallback
+#
+# Environment (all optional; defaults suit a plain-HTTP local run):
+#   SITE_ADDRESS   What to serve. "http://" (default) = plain HTTP, any host name.
+#                  A domain such as "map.example.org" makes Caddy obtain and
+#                  renew a TLS certificate by itself and redirect HTTP to HTTPS
+#                  (ports 80 and 443 must be reachable from the internet).
+#   API_UPSTREAM   Address of the API (default "api:3000").
+#   CSP_CONNECT_SRC  Extra origins the browser may connect to, space-separated
+#                  (for example the host of VITE_SENTRY_DSN). Default: none.
+#
+# Later phases add routes here: /tiles (martin), /terrain and /3dtiles (static
+# volumes), /collab (Hocuspocus). See docs/ARCHITECTURE.md section 1.
+{
+	# No admin API: configuration changes ship as a new image.
+	admin off
+	# Caddy runs as an ordinary user with no capabilities, so it listens on
+	# unprivileged ports inside the container. Compose publishes them as the
+	# host's 80 and 443, which is what browsers and the ACME challenges use.
+	http_port 8080
+	https_port 8443
+	# Certificates and ACME account keys are stored in /data (a named volume).
+	#
+	# Client addresses: Caddy replaces any X-Forwarded-For sent by a visitor
+	# with the address it actually sees, and the API trusts exactly that one
+	# hop (TRUST_PROXY_HOPS=1). If a load balancer or CDN is ever put in front
+	# of Caddy, add a "servers { trusted_proxies static <its ranges> }" block
+	# here, or every visitor will appear to come from the balancer.
+}
+
+# Container health check target (loopback only, never published).
+http://127.0.0.1:8081 {
+	bind 127.0.0.1
+	respond /healthz "ok" 200
+	log {
+		output discard
+	}
+}
+
+{$SITE_ADDRESS:http://} {
+	encode zstd gzip
+
+	log {
+		output stdout
+		format json
+	}
+
+	# Headers for every response. "?" sets a header only when the upstream
+	# (the API, through helmet) has not already set it.
+	header {
+		# Ignored by browsers over plain HTTP, so it is safe to send always.
+		?Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		?X-Content-Type-Options "nosniff"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		?X-Frame-Options "DENY"
+		?Cross-Origin-Opener-Policy "same-origin"
+		-Server
+	}
+
+	# ---- API -------------------------------------------------------------
+	@api path /api /api/*
+	handle @api {
+		reverse_proxy {$API_UPSTREAM:api:3000} {
+			# One id per request, shared by Caddy's log, the API log and the audit log.
+			header_up X-Request-Id {http.request.uuid}
+			# Server-sent and streamed responses are passed on as they arrive.
+			flush_interval -1
+		}
+	}
+
+	# ---- WebSocket ---------------------------------------------------------
+	@ws path /ws /ws/*
+	handle @ws {
+		reverse_proxy {$API_UPSTREAM:api:3000} {
+			# Give open sockets time to finish when Caddy reloads or stops.
+			stream_close_delay 10s
+		}
+	}
+
+	# ---- Web app -----------------------------------------------------------
+	handle {
+		root * /srv
+
+		# Content Security Policy for the app shell.
+		#
+		# It already contains what CesiumJS needs in Phase 1, per
+		# docs/research/04-backend-platform.md section 14: workers started from
+		# blob: URLs (worker-src), WebAssembly compilation ('wasm-unsafe-eval'),
+		# inline style attributes ('unsafe-inline' in style-src; Radix needs it
+		# today), and blob:/data: images for textures and canvases. That list is
+		# from documentation, not yet from a running viewer: Phase 1 must load
+		# Cesium under this policy and fix any violation the console reports.
+		# Tile and imagery requests go through our own origin (/api, /tiles,
+		# /terrain, /3dtiles), so 'self' covers them; same-origin WebSockets are
+		# covered by 'self' as well.
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' {$CSP_CONNECT_SRC}; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		header Permissions-Policy "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)"
+
+		# Caching. Vite puts a content hash in every file name under /assets/,
+		# so those never change. Everything else (index.html, the service
+		# worker, the manifest, icons) must be revalidated so a release shows up.
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@unhashed not path /assets/*
+		header @unhashed Cache-Control "no-cache"
+
+		# Single-page app: a path that is not a file is a client route and gets
+		# the app shell. Paths that look like files are excluded, so a missing
+		# asset is a real 404: after a release, an old tab asking for a removed
+		# chunk must not receive HTML where it expects JavaScript.
+		@clientRoute {
+			not path /assets/* *.js *.css *.map *.json *.webmanifest *.png *.svg *.ico *.woff2 *.wasm
+			file {
+				try_files {path} /index.html
+			}
+		}
+		rewrite @clientRoute {file_match.relative}
+		file_server {
+			precompressed zstd br gzip
+		}
+	}
+
+	handle_errors {
+		@upstreamDown expression `{err.status_code} in [502, 503, 504]`
+		handle @upstreamDown {
+			header Content-Type "application/json; charset=utf-8"
+			header Cache-Control "no-store"
+			header Retry-After "5"
+			respond `{"code":"upstream_error","message":"The service is starting or temporarily unavailable. Try again shortly."}` {err.status_code}
+		}
+		respond "{err.status_code} {err.status_text}" {err.status_code}
+	}
+}

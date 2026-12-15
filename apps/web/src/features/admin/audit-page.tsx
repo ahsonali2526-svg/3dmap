@@ -6,7 +6,7 @@ import {
 } from '@pk3d/shared/contracts/audit';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { LoaderCircleIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PageFrame } from '@/components/layout/page-frame';
 import { QueryError } from '@/components/layout/query-error';
@@ -66,6 +66,29 @@ function targetLabel(entry: AuditEntry): string | null {
   return entry.targetId === null ? entry.targetType : `${entry.targetType} ${entry.targetId}`;
 }
 
+/**
+ * Identifiers and addresses are Latin: inside the Urdu (RTL) layout
+ * they keep LTR order, so a long one is cut at its end rather than
+ * its beginning, while still lining up with the column's edge.
+ */
+function LatinText({ children }: { children: ReactNode }) {
+  return (
+    <span dir="ltr" className="block truncate text-start rtl:text-end">
+      {children}
+    </span>
+  );
+}
+
+/** Who did it: an email address or id (Latin), or a translated role name. */
+function ActorText({ entry }: { entry: AuditEntry }) {
+  const actorLabel = useActorLabel();
+  return entry.actorEmail !== null || entry.actorUserId !== null ? (
+    <LatinText>{actorLabel(entry)}</LatinText>
+  ) : (
+    <span className="block truncate">{actorLabel(entry)}</span>
+  );
+}
+
 function JsonBlock({ title, value }: { title: string; value: Record<string, unknown> | null }) {
   const { t } = useTranslation();
   return (
@@ -110,6 +133,17 @@ function AuditDetailDialog({ entry, onClose }: { entry: AuditEntry | null; onClo
               {actorLabel(entry)}
             </DialogDescription>
           </DialogHeader>
+          {/* The table hides these two columns on narrow screens; here they are always shown. */}
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+            <dt className="text-muted-foreground">{t('audit.columns.target')}</dt>
+            <dd className="font-mono text-xs leading-5 break-all rtl:text-end">
+              {targetLabel(entry) ?? '–'}
+            </dd>
+            <dt className="text-muted-foreground">{t('audit.columns.ip')}</dt>
+            <dd className="font-mono text-xs leading-5 break-all rtl:text-end">
+              {entry.ip ?? '–'}
+            </dd>
+          </dl>
           <JsonBlock title={t('audit.detail.before')} value={entry.before} />
           <JsonBlock title={t('audit.detail.after')} value={entry.after} />
           {entry.requestId !== null && (
@@ -127,7 +161,6 @@ function AuditDetailDialog({ entry, onClose }: { entry: AuditEntry | null; onClo
 function AuditPage() {
   const { t } = useTranslation();
   const format = useFormatters();
-  const actorLabel = useActorLabel();
   const audit = useAuditLog();
   const [selected, setSelected] = useState<AuditEntry | null>(null);
   const entries = audit.data?.pages.flatMap((page) => page.items) ?? [];
@@ -156,7 +189,7 @@ function AuditPage() {
           <Table>
             <caption className="sr-only">{t('audit.tableCaption')}</caption>
             <TableHeader>
-              <tr>
+              <tr role="row">
                 <TableHead>{t('audit.columns.time')}</TableHead>
                 <TableHead>{t('audit.columns.actor')}</TableHead>
                 <TableHead>{t('audit.columns.action')}</TableHead>
@@ -168,16 +201,21 @@ function AuditPage() {
             <TableBody>
               {entries.map((entry) => (
                 <TableRow key={entry.id}>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">
+                  {/* On phones the row is a card: action and "View", then who, then when. */}
+                  <TableCell className="whitespace-nowrap text-muted-foreground max-sm:order-4 max-sm:basis-full max-sm:text-xs">
                     <time dateTime={entry.occurredAt}>{format.dateTime(entry.occurredAt)}</time>
                   </TableCell>
-                  <TableCell className="max-w-48 truncate">{actorLabel(entry)}</TableCell>
-                  <TableCell>
-                    <span className="font-mono text-xs">{entry.action}</span>
+                  <TableCell className="max-sm:order-3 max-sm:min-w-0 max-sm:basis-full sm:max-w-48">
+                    <ActorText entry={entry} />
                   </TableCell>
-                  <TableCell className="hidden max-w-56 truncate md:table-cell">
-                    {targetLabel(entry) ?? (
+                  <TableCell className="max-sm:order-1 max-sm:min-w-0 max-sm:flex-1">
+                    <span className="font-mono text-xs max-sm:text-sm">{entry.action}</span>
+                  </TableCell>
+                  <TableCell className="hidden max-w-56 md:table-cell">
+                    {targetLabel(entry) === null ? (
                       <span className="text-muted-foreground">{t('audit.noTarget')}</span>
+                    ) : (
+                      <LatinText>{targetLabel(entry)}</LatinText>
                     )}
                   </TableCell>
                   <TableCell className="hidden lg:table-cell">
@@ -185,7 +223,7 @@ function AuditPage() {
                       {entry.ip ?? '–'}
                     </span>
                   </TableCell>
-                  <TableCell className="text-end">
+                  <TableCell className="text-end max-sm:order-2">
                     <Button
                       variant="ghost"
                       size="sm"

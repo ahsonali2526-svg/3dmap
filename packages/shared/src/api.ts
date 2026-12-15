@@ -163,6 +163,13 @@ export const disableUserRequestSchema = z.object({
 });
 export type DisableUserRequest = z.input<typeof disableUserRequestSchema>;
 
+/**
+ * The disable route's body validator: the body may be left out altogether (no
+ * body and no content-type), which the server sees as `null` or `undefined`
+ * and reads as "no reason given".
+ */
+export const disableUserBodySchema = z.preprocess((body) => body ?? {}, disableUserRequestSchema);
+
 /** Response of disable and enable. */
 export const userDisabledResponseSchema = z.object({
   user: userSummarySchema,
@@ -187,6 +194,8 @@ export const auditItemSchema = z.object({
   occurredAt: z.string(),
   /** Account id of the actor; null for `system` and `anonymous`. */
   actorUserId: z.string().nullable(),
+  /** Email of the actor's account; null for `system`/`anonymous` and for deleted accounts. */
+  actorEmail: z.string().nullable(),
   actorRole: z.enum([...roleSchema.options, 'system', 'anonymous']),
   /** Dotted verb, e.g. `user.set_role`. */
   action: z.string(),

@@ -27,11 +27,11 @@ describe.skipIf(!hasTestDatabase)('migrations (live database)', () => {
 
   it('apply from an empty database, then report nothing to do', async () => {
     const first = await runMigrations({ url: scratch.url });
-    expect(first.applied).toBe(3);
-    expect(first.total).toBe(3);
+    expect(first.applied).toBe(4);
+    expect(first.total).toBe(4);
 
     const second = await runMigrations({ url: scratch.url });
-    expect(second).toEqual({ applied: 0, total: 3 });
+    expect(second).toEqual({ applied: 0, total: 4 });
   });
 
   it('are safe to run concurrently', async () => {
@@ -40,7 +40,7 @@ describe.skipIf(!hasTestDatabase)('migrations (live database)', () => {
       runMigrations({ url: scratch.url }),
       runMigrations({ url: scratch.url }),
     ]);
-    for (const result of results) expect(result).toEqual({ applied: 0, total: 3 });
+    for (const result of results) expect(result).toEqual({ applied: 0, total: 4 });
   });
 
   it('enable PostGIS', async () => {

@@ -1,7 +1,9 @@
 import { fromNodeHeaders } from 'better-auth/node';
+import { eq } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { sessions, users } from '@pk3d/db';
 import {
   apiErrorSchema,
   changePasswordRequestSchema,
@@ -17,9 +19,11 @@ import {
 import type { AuthUser } from '../../auth/session';
 import type { AppContext } from '../../context';
 import { AppError, codeForStatus, forbidden } from '../../errors';
+import { clientRateLimitKey } from '../../lib/client-key';
 import { authOf, requireSession } from '../../plugins/auth';
 import { publishRealtimeControl } from '../../ws/hub';
 import { auditContextOf, writeAudit } from '../audit/service';
+import { createAttemptThrottle, type AttemptVerdict } from './attempt-throttle';
 import { findUser, findUserIdByEmail } from '../users/service';
 
 type AuthPath = '/sign-in/email' | '/sign-up/email' | '/sign-out' | '/change-password';
@@ -28,7 +32,11 @@ type AuthPath = '/sign-in/email' | '/sign-up/email' | '/sign-out' | '/change-pas
 const authErrorSchema = z.object({ code: z.string().optional(), message: z.string().optional() });
 
 /** The part of better-auth's sign-in / sign-up answer we rely on. */
-const authUserSchema = z.object({ user: z.object({ id: z.string() }) });
+const authUserSchema = z.object({
+  user: z.object({ id: z.string() }),
+  /** Token of the session it just created. */
+  token: z.string().nullish(),
+});
 
 /** better-auth error codes that deserve a more specific code than their HTTP status gives. */
 const CODE_OVERRIDES: Readonly<Record<string, ApiErrorCode>> = {
@@ -46,7 +54,8 @@ interface AuthFailure {
 
 async function readJson(response: Response): Promise<unknown> {
   try {
-    return (await response.json()) as unknown;
+    const body: unknown = await response.json();
+    return body;
   } catch {
     return null;
   }
@@ -63,6 +72,15 @@ function toSessionUser(user: AuthUser): SessionUser {
  * log. better-auth's other endpoints (including its admin plugin's) are not
  * reachable over HTTP: account administration goes through modules/users,
  * where each change is audited in its own transaction.
+ *
+ * Audit rows here are NOT in one transaction with the change: better-auth
+ * commits its own work first and the row is written straight after. What
+ * happens when that write fails is decided per endpoint:
+ *   - sign-in: the session just created is deleted, so no unaudited session
+ *     is ever usable, and the client gets a 500 without a cookie;
+ *   - sign-up: the account just created is deleted again (same outcome);
+ *   - change-password, sign-out: the change stands (it cannot be undone
+ *     safely) and the client gets a 500; the failure is logged and reported.
  */
 export const authRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async (
   app,
@@ -81,9 +99,31 @@ export const authRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async 
   const credentialLimit = app.rateLimit({
     max: config.env.AUTH_RATE_LIMIT_PER_MINUTE,
     timeWindow: 60_000,
-    keyGenerator: (request) => `credentials:${request.ip}`,
+    keyGenerator: (request) => `credentials:${clientRateLimitKey(request.ip)}`,
   });
   const credentialRoute = { config: { rateLimit: false as const }, preValidation: credentialLimit };
+
+  /**
+   * Second budget, per ACCOUNT rather than per address: what slows a guesser
+   * who spreads attempts over many addresses. Sign-in is keyed on the email
+   * tried (whether or not an account has it), password change on the account.
+   */
+  const signInThrottle = createAttemptThrottle({
+    valkey,
+    scope: 'signin',
+    max: config.env.AUTH_ATTEMPTS_PER_ACCOUNT,
+  });
+  const passwordThrottle = createAttemptThrottle({
+    valkey,
+    scope: 'password',
+    max: config.env.AUTH_ATTEMPTS_PER_ACCOUNT,
+  });
+
+  /** The 429 of the per-account budget. Says nothing about the account. */
+  function tooManyAttempts(reply: FastifyReply, verdict: AttemptVerdict): AppError {
+    reply.header('retry-after', verdict.retryAfterSeconds);
+    return new AppError('rate_limited', 'Too many attempts. Try again later.');
+  }
 
   /** Run one better-auth endpoint with this request's cookies and client address. */
   async function callAuth(
@@ -125,10 +165,15 @@ export const authRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async 
     return { status: response.status, reason, error: new AppError(code, message) };
   }
 
-  async function signedInUser(response: Response): Promise<AuthUser> {
+  /** What better-auth says it created: the account id and the new session's token. */
+  async function createdBy(response: Response): Promise<{ userId: string; token: string | null }> {
     const parsed = authUserSchema.safeParse(await readJson(response));
     if (!parsed.success) throw new Error('better-auth answered 200 without a user');
-    const user = await findUser(db, parsed.data.user.id);
+    return { userId: parsed.data.user.id, token: parsed.data.token ?? null };
+  }
+
+  async function signedInUser(userId: string): Promise<AuthUser> {
+    const user = await findUser(db, userId);
     if (user === null) throw new Error('signed-in user not found');
     return {
       id: user.id,
@@ -138,6 +183,29 @@ export const authRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async 
       emailVerified: user.emailVerified,
       createdAt: new Date(user.createdAt),
     };
+  }
+
+  /**
+   * Run `finish` (load the account, write the audit row). If it fails, `undo`
+   * what better-auth already committed and re-throw, so the caller answers 500
+   * without ever handing out the cookie. A failing `undo` is logged; the
+   * original error is the one reported.
+   */
+  async function orUndo<T>(
+    request: FastifyRequest,
+    finish: () => Promise<T>,
+    undo: () => Promise<unknown>,
+  ): Promise<T> {
+    try {
+      return await finish();
+    } catch (error) {
+      try {
+        await undo();
+      } catch (undoError) {
+        request.log.error({ err: undoError }, 'could not undo an unaudited authentication change');
+      }
+      throw error;
+    }
   }
 
   app.post(
@@ -159,6 +227,19 @@ export const authRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async 
     },
     async (request, reply) => {
       const { email, password, rememberMe } = request.body;
+      const verdict = await signInThrottle.attempt(email);
+      if (!verdict.allowed) {
+        if (verdict.firstBlocked) {
+          // One row per window, written by the attempt that used the budget up.
+          await writeAudit(db, auditContextOf(request, null), {
+            action: 'auth.login_throttled',
+            targetType: 'user',
+            targetId: await findUserIdByEmail(db, email),
+            after: { email, retryAfterSeconds: verdict.retryAfterSeconds },
+          });
+        }
+        throw tooManyAttempts(reply, verdict);
+      }
       const response = await callAuth(request, '/sign-in/email', { email, password, rememberMe });
 
       if (!response.ok) {
@@ -173,14 +254,28 @@ export const authRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async 
         throw failure.error;
       }
 
-      const user = await signedInUser(response);
-      // Written before the cookie is handed out: if the audit row cannot be
-      // stored, the sign-in fails and the client never receives the session.
-      await writeAudit(
-        db,
-        { ...auditContextOf(request, null), actorUserId: user.id, actorRole: user.role },
-        { action: 'auth.login', targetType: 'user', targetId: user.id },
+      const created = await createdBy(response);
+      // Written before the cookie is handed out. If the row cannot be stored
+      // the session better-auth just created is deleted and the sign-in fails:
+      // the client never receives a session that is not in the audit log.
+      const user = await orUndo(
+        request,
+        async () => {
+          const account = await signedInUser(created.userId);
+          await writeAudit(
+            db,
+            { ...auditContextOf(request, null), actorUserId: account.id, actorRole: account.role },
+            { action: 'auth.login', targetType: 'user', targetId: account.id },
+          );
+          return account;
+        },
+        async () => {
+          if (created.token !== null) {
+            await db.delete(sessions).where(eq(sessions.token, created.token));
+          }
+        },
       );
+      await signInThrottle.clear(email);
       relayCookies(reply, response);
       return { user: toSessionUser(user) };
     },
@@ -213,16 +308,26 @@ export const authRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async 
       const response = await callAuth(request, '/sign-up/email', { email, password, name });
       if (!response.ok) throw (await failureOf(response)).error;
 
-      const user = await signedInUser(response);
-      await writeAudit(
-        db,
-        { ...auditContextOf(request, null), actorUserId: user.id, actorRole: user.role },
-        {
-          action: 'user.signup',
-          targetType: 'user',
-          targetId: user.id,
-          after: { email: user.email, name: user.name, role: user.role },
+      const created = await createdBy(response);
+      // If the audit row cannot be stored, the account this very request
+      // created is removed again (its session and credential go with it).
+      const user = await orUndo(
+        request,
+        async () => {
+          const account = await signedInUser(created.userId);
+          await writeAudit(
+            db,
+            { ...auditContextOf(request, null), actorUserId: account.id, actorRole: account.role },
+            {
+              action: 'user.signup',
+              targetType: 'user',
+              targetId: account.id,
+              after: { email: account.email, name: account.name, role: account.role },
+            },
+          );
+          return account;
         },
+        () => db.delete(users).where(eq(users.id, created.userId)),
       );
       relayCookies(reply, response);
       return { user: toSessionUser(user) };
@@ -241,7 +346,8 @@ export const authRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async 
     async (request, reply) => {
       const current = await app.authenticate(request, reply);
       const response = await callAuth(request, '/sign-out', {});
-      if (response.status >= 500) throw new Error(`better-auth sign-out answered ${response.status}`);
+      if (response.status >= 500)
+        throw new Error(`better-auth sign-out answered ${response.status}`);
       relayCookies(reply, response);
       if (current !== null) {
         await writeAudit(db, auditContextOf(request, current), {
@@ -284,6 +390,8 @@ export const authRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async 
     async (request, reply) => {
       const current = authOf(request);
       const { currentPassword, newPassword, revokeOtherSessions } = request.body;
+      const verdict = await passwordThrottle.attempt(current.user.id);
+      if (!verdict.allowed) throw tooManyAttempts(reply, verdict);
       const response = await callAuth(request, '/change-password', {
         currentPassword,
         newPassword,
@@ -300,6 +408,20 @@ export const authRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async 
         });
         throw failure.error;
       }
+      if (revokeOtherSessions) {
+        // better-auth deleted EVERY session of the account (this one included)
+        // and issued a new one. WebSockets opened under the old sessions must
+        // not outlive them: drop them all, on every API instance. This
+        // browser reconnects with the cookie relayed below. Done before the
+        // audit write so that a failing write cannot leave them open.
+        try {
+          await publishRealtimeControl(valkey, { type: 'disconnect', userId: current.user.id });
+        } catch (error) {
+          // The hub's periodic session re-check (ws/hub.ts) is the backstop.
+          request.log.warn({ err: error }, 'could not publish websocket disconnect');
+        }
+      }
+      await passwordThrottle.clear(current.user.id);
       await writeAudit(db, auditContext, {
         action: 'auth.password_change',
         targetType: 'user',

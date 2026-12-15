@@ -97,12 +97,15 @@
 
 /*
  * Urdu: Naskh for interface text (compact, legible at small sizes), Nastaliq
- * for headings. Latin fragments inside Urdu text (env variable names, email
- * addresses) still fall through to the Latin faces via unicode-range.
+ * for headings. Interface text keeps the Latin face first: the Naskh font
+ * also ships Latin glyphs (a serif design), and listed first it would draw
+ * names, email addresses and digits in a face that clashes with the rest of
+ * the product. Arabic-script characters are not in the Latin face, so they
+ * fall through to Naskh.
  */
 :root:lang(ur) {
   --pk-font-sans:
-    'Noto Naskh Arabic Variable', 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+    'Hanken Grotesk Variable', 'Noto Naskh Arabic Variable', ui-sans-serif, system-ui, sans-serif;
   --pk-font-display:
     'Noto Nastaliq Urdu Variable', 'Noto Naskh Arabic Variable', ui-sans-serif, system-ui,
     sans-serif;

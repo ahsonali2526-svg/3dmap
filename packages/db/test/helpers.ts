@@ -2,12 +2,15 @@ import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { createDatabase, type DatabaseHandle } from '../src/client';
 import { runMigrations } from '../src/migrate';
+import { testAppRoleUrl } from '../src/testing';
 
 /**
  * Integration tests need a PostgreSQL server with PostGIS available and a role
  * that may create databases. Point TEST_DATABASE_URL at it, e.g.
  *   TEST_DATABASE_URL=postgres://pk3d:pk3d@localhost:5432/postgres pnpm test
- * Without it these tests are skipped (and reported as skipped).
+ * Without it, test/global-setup.ts starts a throwaway Docker container and sets
+ * the variable. Only with neither are these tests skipped (reported as skipped;
+ * an error in CI).
  */
 export const TEST_DATABASE_URL: string | undefined =
   process.env['TEST_DATABASE_URL']?.trim() === '' ? undefined : process.env['TEST_DATABASE_URL'];
@@ -16,6 +19,8 @@ export const hasTestDatabase = TEST_DATABASE_URL !== undefined;
 
 export interface ScratchDatabase extends DatabaseHandle {
   url: string;
+  /** The same database as the application role (`pk3d_app`) sees it. */
+  appUrl: string;
   /** Close the pool and drop the scratch database. */
   destroy: () => Promise<void>;
 }
@@ -49,6 +54,7 @@ export async function createScratchDatabase(options: {
   return {
     ...handle,
     url,
+    appUrl: testAppRoleUrl(url),
     destroy: async () => {
       await handle.close();
       await withAdminClient((client) =>

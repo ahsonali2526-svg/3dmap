@@ -24,7 +24,9 @@ test.describe('e2e harness', () => {
       '<html lang="ur" dir="rtl"><body style="margin:0"><span id="s">اردو</span></body></html>',
     );
     const box = await page.locator('#s').boundingBox();
-    const width = page.viewportSize()?.width ?? 0;
+    // The layout width, which on a phone profile differs from the viewport
+    // when the document has no viewport meta tag.
+    const width = await page.evaluate(() => document.documentElement.clientWidth);
     expect(box).not.toBeNull();
     // In an RTL document inline content starts at the right edge.
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeCloseTo(width, 0);

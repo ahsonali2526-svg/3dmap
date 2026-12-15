@@ -2,7 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
   apiErrorSchema,
   createUserRequestSchema,
-  disableUserRequestSchema,
+  disableUserBodySchema,
   listUsersQuerySchema,
   listUsersResponseSchema,
   revokeSessionsResponseSchema,
@@ -15,13 +15,7 @@ import type { AppContext } from '../../context';
 import { authOf, requirePermission } from '../../plugins/auth';
 import { publishRealtimeControl } from '../../ws/hub';
 import { auditContextOf } from '../audit/service';
-import {
-  createUser,
-  listUsers,
-  revokeUserSessions,
-  setUserDisabled,
-  setUserRole,
-} from './service';
+import { createUser, listUsers, revokeUserSessions, setUserDisabled, setUserRole } from './service';
 
 const errors = {
   401: apiErrorSchema,
@@ -119,8 +113,8 @@ export const userRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async 
         tags: ['admin'],
         summary: 'Disable an account: sign-in is blocked and every session ends.',
         params: userIdParamsSchema,
-        // The body may be omitted entirely.
-        body: disableUserRequestSchema.optional(),
+        // The body may be omitted entirely (no body, no content-type).
+        body: disableUserBodySchema,
         response: { 200: userDisabledResponseSchema, ...errors },
       },
     },
@@ -128,7 +122,7 @@ export const userRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async 
       const { userId } = request.params;
       const result = await setUserDisabled(db, auditContextOf(request, authOf(request)), userId, {
         disabled: true,
-        reason: request.body?.reason,
+        reason: request.body.reason,
       });
       await dropRealtimeConnections(userId, request.log);
       return { user: result.user, revokedSessions: result.revokedSessions };

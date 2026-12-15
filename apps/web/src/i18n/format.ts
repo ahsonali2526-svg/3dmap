@@ -7,6 +7,8 @@ export interface Formatters {
   dateTime: (iso: string) => string;
   /** e.g. "15 Dec 2026". */
   date: (iso: string) => string;
+  /** A whole number with the language's grouping, e.g. "1,204". */
+  number: (value: number) => string;
 }
 
 /** Date formatters for the active language. Invalid input is returned unchanged. */
@@ -18,6 +20,7 @@ export function useFormatters(): Formatters {
     const locale = INTL_LOCALE[language];
     const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
     const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
+    const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
     const format = (formatter: Intl.DateTimeFormat, iso: string): string => {
       const value = new Date(iso);
       return Number.isNaN(value.getTime()) ? iso : formatter.format(value);
@@ -25,6 +28,7 @@ export function useFormatters(): Formatters {
     return {
       dateTime: (iso) => format(dateTime, iso),
       date: (iso) => format(date, iso),
+      number: (value) => number.format(value),
     };
   }, [language]);
 }

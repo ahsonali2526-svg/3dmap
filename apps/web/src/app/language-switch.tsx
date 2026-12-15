@@ -9,6 +9,12 @@ const NATIVE_NAME: Record<AppLanguage, string> = {
   ur: 'اردو',
 };
 
+/** Compact form for phones narrower than 400px, where the top bar has no room for the full name. */
+const SHORT_NAME: Record<AppLanguage, string> = {
+  en: 'EN',
+  ur: 'اردو',
+};
+
 const OTHER: Record<AppLanguage, AppLanguage> = { en: 'ur', ur: 'en' };
 
 /**
@@ -31,8 +37,11 @@ function LanguageSwitch({ className }: { className?: string }) {
       }}
     >
       <LanguagesIcon aria-hidden="true" />
-      <span lang={target} dir={i18n.dir(target)} className="leading-none">
+      <span lang={target} dir={i18n.dir(target)} className="leading-none max-[399px]:hidden">
         {NATIVE_NAME[target]}
+      </span>
+      <span aria-hidden="true" className="leading-none min-[400px]:hidden">
+        {SHORT_NAME[target]}
       </span>
     </Button>
   );

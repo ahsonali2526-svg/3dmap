@@ -2,7 +2,7 @@ import type { Role } from '@pk3d/shared/roles';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { jsonResponse, renderApp } from '@/test/render';
+import { jsonResponse, meResponseBody, renderApp } from '@/test/render';
 import { routes } from './routes';
 import { MainNav, MainNavMenu } from './main-nav';
 
@@ -54,12 +54,13 @@ describe('route guards', () => {
         return Promise.resolve(
           role === null
             ? jsonResponse({ code: 'unauthenticated', message: 'No session' }, 401)
-            : jsonResponse({
-                user: { id: 'u1', email: 'a@example.com', name: 'Ayesha Khan', role },
-              }),
+            : jsonResponse(
+                meResponseBody({ id: 'u1', email: 'a@example.com', name: 'Ayesha Khan', role }),
+              ),
         );
       }
-      if (url === '/api/admin/users') return Promise.resolve(jsonResponse({ users: [], total: 0 }));
+      if (url === '/api/admin/users')
+        return Promise.resolve(jsonResponse({ items: [], page: 1, pageSize: 50, total: 0 }));
       return Promise.resolve(jsonResponse({ code: 'not_found', message: 'Not found' }, 404));
     });
     vi.stubGlobal('fetch', fetchMock);

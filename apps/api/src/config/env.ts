@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { apiEnvSchema, integer, parseEnv, queueUrl, type EnvSource } from '@pk3d/shared/env';
+import {
+  apiEnvSchema,
+  integer,
+  parseEnv,
+  queueUrl,
+  rejectPlaceholderSecrets,
+  type EnvSource,
+} from '@pk3d/shared/env';
 
 const TRUE_WORDS = ['true', '1', 'yes', 'on'] as const;
 const FALSE_WORDS = ['false', '0', 'no', 'off'] as const;
@@ -37,7 +44,14 @@ export const apiServerEnvSchema = z
     RATE_LIMIT_PER_MINUTE: integer({ min: 1, max: 100_000, fallback: 300 }),
     /** Sign-in / sign-up / password-change attempts per minute per client IP. */
     AUTH_RATE_LIMIT_PER_MINUTE: integer({ min: 1, max: 1_000, fallback: 10 }),
+    /**
+     * Unsuccessful sign-in attempts allowed against ONE account per 15 minutes,
+     * from any address; also the limit on wrong current passwords when
+     * changing a password. A successful attempt resets the count.
+     */
+    AUTH_ATTEMPTS_PER_ACCOUNT: integer({ min: 1, max: 1_000, fallback: 10 }),
   })
+  .superRefine(rejectPlaceholderSecrets)
   .superRefine((env, ctx) => {
     const invalid = env.TRUSTED_ORIGINS.filter((origin) => !isOrigin(origin));
     if (invalid.length > 0) {

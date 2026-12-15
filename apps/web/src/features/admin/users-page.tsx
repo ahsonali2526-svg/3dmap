@@ -1,11 +1,14 @@
-import type { AdminUser, UpdateUserRequest } from '@pk3d/shared/contracts/admin-users';
+import type { AdminUser } from '@pk3d/shared/contracts/admin-users';
 import { can } from '@pk3d/shared/permissions';
 import { isRole, ROLES } from '@pk3d/shared/roles';
+import { SearchIcon } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PageFrame } from '@/components/layout/page-frame';
 import { QueryError } from '@/components/layout/query-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -21,7 +24,7 @@ import { useFormatters } from '@/i18n/format';
 import { errorCodeOf } from '@/lib/api-client';
 import { toast } from '@/stores/toasts';
 import { CreateUserDialog } from './create-user-dialog';
-import { useUpdateUser, useUsersQuery } from './users-api';
+import { USERS_PAGE_SIZE, useUpdateUser, useUsersQuery, type UserChange } from './users-api';
 
 interface UserRowProps {
   user: AdminUser;
@@ -36,9 +39,9 @@ function UserRow({ user, isSelf, canSetRole, canDisable }: UserRowProps) {
   const updateUser = useUpdateUser();
   const busy = updateUser.isPending;
 
-  function save(changes: UpdateUserRequest, successTitle: string): void {
+  function save(change: UserChange, successTitle: string): void {
     updateUser.mutate(
-      { id: user.id, changes },
+      { id: user.id, change },
       {
         onSuccess: () => {
           toast({ variant: 'success', title: successTitle });
@@ -56,20 +59,22 @@ function UserRow({ user, isSelf, canSetRole, canDisable }: UserRowProps) {
 
   return (
     <TableRow aria-busy={busy}>
-      <TableCell className="max-w-56">
+      <TableCell className="max-sm:min-w-0 max-sm:basis-full sm:max-w-56 lg:max-w-96">
         <div className="flex items-center gap-2">
-          <span className="truncate font-medium">{user.name}</span>
+          <span dir="auto" className="truncate font-medium">
+            {user.name}
+          </span>
           {isSelf && <Badge variant="outline">{t('users.you')}</Badge>}
         </div>
-        <div className="truncate text-start font-mono text-xs text-muted-foreground">
+        <div className="truncate text-start font-mono text-xs text-muted-foreground rtl:text-end">
           {user.email}
         </div>
       </TableCell>
-      <TableCell>
+      <TableCell className="max-sm:min-w-0 max-sm:flex-1">
         {canSetRole && !isSelf ? (
           <NativeSelect
             aria-label={t('users.roleFor', { name: user.name })}
-            className="min-w-36"
+            className="min-w-28 sm:min-w-36"
             value={user.role}
             disabled={busy}
             onChange={(event) => {
@@ -127,13 +132,47 @@ function UserRow({ user, isSelf, canSetRole, canDisable }: UserRowProps) {
   );
 }
 
+const SEARCH_DEBOUNCE_MS = 300;
+
 function UsersPage() {
   const { t } = useTranslation();
+  const format = useFormatters();
   const me = useSessionUser();
-  const users = useUsersQuery();
+  const searchId = useId();
+  const [searchText, setSearchText] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const users = useUsersQuery({ page, search });
   const canCreate = can(me?.role, 'user:create');
   const canSetRole = can(me?.role, 'user:set-role');
   const canDisable = can(me?.role, 'user:ban');
+
+  // The request follows the typing after a short pause, back on the first page.
+  useEffect(() => {
+    const next = searchText.trim();
+    if (next === search) return;
+    const timer = setTimeout(() => {
+      setSearch(next);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [searchText, search]);
+
+  const total = users.data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / USERS_PAGE_SIZE));
+  // The page in view can vanish (accounts were filtered away, or the list
+  // shrank): step back to the last page that exists. Adjusted while rendering,
+  // which React re-runs at once, rather than in an effect.
+  if (users.data !== undefined && !users.isPlaceholderData && page > pageCount) {
+    setPage(pageCount);
+  }
+
+  const shown = users.data?.items.length ?? 0;
+  const first = shown === 0 ? 0 : ((users.data?.page ?? 1) - 1) * USERS_PAGE_SIZE + 1;
+  const last = first === 0 ? 0 : first + shown - 1;
+  const updating = users.isFetching && users.isPlaceholderData;
 
   return (
     <PageFrame
@@ -141,6 +180,44 @@ function UsersPage() {
       description={t('users.description')}
       actions={canCreate ? <CreateUserDialog /> : undefined}
     >
+      <search className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="relative w-full sm:max-w-xs">
+          <label htmlFor={searchId} className="sr-only">
+            {t('users.search.label')}
+          </label>
+          <SearchIcon
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-muted-foreground"
+          />
+          <Input
+            id={searchId}
+            type="search"
+            dir="auto"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={120}
+            className="ps-9"
+            placeholder={t('users.search.placeholder')}
+            value={searchText}
+            onChange={(event) => {
+              setSearchText(event.target.value);
+            }}
+          />
+        </div>
+        {/* Announced when it changes, so a search result is not silent. */}
+        <p role="status" className="text-sm text-muted-foreground">
+          {users.data === undefined
+            ? ''
+            : total === 0
+              ? ''
+              : t('users.range', {
+                  first: format.number(first),
+                  last: format.number(last),
+                  total: format.number(total),
+                })}
+        </p>
+      </search>
+
       {users.isPending ? (
         <div role="status" aria-label={t('common.loading')} className="grid gap-2">
           {Array.from({ length: 4 }, (_, index) => (
@@ -154,16 +231,16 @@ function UsersPage() {
           retrying={users.isFetching}
           onRetry={() => void users.refetch()}
         />
-      ) : users.data.users.length === 0 ? (
+      ) : users.data.items.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">
-          {t('users.empty')}
+          {search === '' ? t('users.empty') : t('users.search.noMatch', { search })}
         </p>
       ) : (
         <>
-          <Table>
+          <Table aria-busy={updating} className={updating ? 'opacity-60' : undefined}>
             <caption className="sr-only">{t('users.tableCaption')}</caption>
             <TableHeader>
-              <tr>
+              <tr role="row">
                 <TableHead>{t('users.columns.name')}</TableHead>
                 <TableHead>{t('users.columns.role')}</TableHead>
                 <TableHead>{t('users.columns.status')}</TableHead>
@@ -172,7 +249,7 @@ function UsersPage() {
               </tr>
             </TableHeader>
             <TableBody>
-              {users.data.users.map((user) => (
+              {users.data.items.map((user) => (
                 <UserRow
                   key={user.id}
                   user={user}
@@ -183,6 +260,38 @@ function UsersPage() {
               ))}
             </TableBody>
           </Table>
+
+          {pageCount > 1 && (
+            <nav
+              aria-label={t('users.pagination.label')}
+              className="flex flex-wrap items-center justify-between gap-2"
+            >
+              <Button
+                variant="secondary"
+                disabled={page <= 1 || updating}
+                onClick={() => {
+                  setPage((current) => Math.max(1, current - 1));
+                }}
+              >
+                {t('users.pagination.previous')}
+              </Button>
+              <p className="text-sm text-muted-foreground">
+                {t('users.pagination.position', {
+                  page: format.number(Math.min(page, pageCount)),
+                  pages: format.number(pageCount),
+                })}
+              </p>
+              <Button
+                variant="secondary"
+                disabled={page >= pageCount || updating}
+                onClick={() => {
+                  setPage((current) => Math.min(pageCount, current + 1));
+                }}
+              >
+                {t('users.pagination.next')}
+              </Button>
+            </nav>
+          )}
           <p className="text-sm text-muted-foreground">{t('users.ownAccountNote')}</p>
         </>
       )}

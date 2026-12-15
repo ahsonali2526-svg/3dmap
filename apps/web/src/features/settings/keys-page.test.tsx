@@ -13,7 +13,8 @@ function stubStatus(...responses: (() => Promise<Response>)[]) {
   return fetchMock;
 }
 
-const ok = (body: unknown) => () => Promise.resolve(jsonResponse(body));
+/** A 200 from `GET /api/providers/status` listing `providers`. */
+const ok = (providers: unknown) => () => Promise.resolve(jsonResponse({ providers }));
 
 describe('KeysPage', () => {
   it('says the page is read-only and that keys live in the server .env', async () => {
@@ -40,7 +41,7 @@ describe('KeysPage', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/providers/status');
 
-    resolve(jsonResponse([]));
+    resolve(jsonResponse({ providers: [] }));
     await screen.findByRole('list', { name: 'Provider services' });
     expect(screen.queryByRole('status', { name: 'Loading…' })).not.toBeInTheDocument();
   });

@@ -1,0 +1,8 @@
+# Production: the whole stack behind Caddy. See docs/DEPLOYMENT.md.
+#   docker compose -f compose.prod.yaml up -d --wait
+# The services are defined in infra/compose/compose.prod.yaml; variables used
+# there are read from the ".env" next to this file.
+name: pk3d
+
+include:
+  - infra/compose/compose.prod.yaml

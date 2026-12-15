@@ -1,0 +1,63 @@
+# Development services: PostgreSQL + PostGIS and Valkey only.
+#
+# The apps are NOT in this file on purpose. In development they run on the
+# host with hot reload ("pnpm dev": Vite on :5173, the API on :3000, the
+# worker), which is faster to iterate on than rebuilding containers and lets a
+# debugger attach normally. This file gives them the two services they need,
+# on the localhost ports that .env.example already points at.
+#
+# Start it from the repository root (compose.yaml there includes this file):
+#   docker compose up -d --wait      start and wait until both are healthy
+#   pnpm db:migrate && pnpm db:seed  create the schema and the first admin
+#   pnpm dev                         run web, api and worker
+#   docker compose down              stop (add --volumes to also delete data)
+#
+# Both ports are bound to 127.0.0.1 only. Change the host side with
+# POSTGRES_HOST_PORT / VALKEY_HOST_PORT in .env if 5432 or 6379 are taken
+# (and update DATABASE_URL / DATABASE_MIGRATION_URL / VALKEY_URL to match).
+#
+# DEVELOPMENT ONLY. The database password defaults to the published
+# placeholder "change-me-local-only" and Valkey has no password; that is
+# acceptable solely because nothing here is reachable from another machine.
+# The apps refuse that password when NODE_ENV=production, and the production
+# stack (compose.prod.yaml) requires real passwords for both services.
+
+name: pk3d-dev
+
+services:
+  postgres:
+    build:
+      context: ../docker
+      dockerfile: postgres.Dockerfile
+    image: pk3d-postgres:dev
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pk3d}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
+      POSTGRES_DB: ${POSTGRES_DB:-pk3d}
+    ports:
+      - '127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432'
+    volumes:
+      # PostgreSQL 18 images keep data under /var/lib/postgresql/18/docker.
+      - pgdata:/var/lib/postgresql
+    shm_size: 256mb
+    restart: unless-stopped
+
+  valkey:
+    image: valkey/valkey:9.2-alpine
+    # noeviction is what BullMQ requires of the instance holding its queues.
+    command: ['valkey-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports:
+      - '127.0.0.1:${VALKEY_HOST_PORT:-6379}:6379'
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'valkey-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  valkey-data:

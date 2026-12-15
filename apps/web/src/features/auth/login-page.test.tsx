@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, renderApp } from '@/test/render';
+import { jsonResponse, meResponseBody, renderApp } from '@/test/render';
 import { loginFailureKey, validateLoginForm } from './login-form';
 import { LoginPage } from './login-page';
 
@@ -22,9 +22,14 @@ beforeEach(() => {
     vi.fn(() =>
       Promise.resolve(
         signedIn.value
-          ? jsonResponse({
-              user: { id: 'u1', email: 'ayesha@example.com', name: 'Ayesha Khan', role: 'viewer' },
-            })
+          ? jsonResponse(
+              meResponseBody({
+                id: 'u1',
+                email: 'ayesha@example.com',
+                name: 'Ayesha Khan',
+                role: 'viewer',
+              }),
+            )
           : jsonResponse({ code: 'unauthenticated', message: 'No session' }, 401),
       ),
     ),

@@ -54,7 +54,10 @@ export function registerErrorHandling(app: FastifyInstance, options: ErrorHandle
       const where = error.validationContext ?? 'request';
       const issues: ApiErrorIssue[] = error.validation.map((issue) => {
         const pointer = issue.instancePath.replace(/^\//, '').replaceAll('/', '.');
-        return { path: pointer === '' ? where : `${where}.${pointer}`, message: issue.message ?? 'Invalid value.' };
+        return {
+          path: pointer === '' ? where : `${where}.${pointer}`,
+          message: issue.message ?? 'Invalid value.',
+        };
       });
       return send(reply, 422, {
         code: 'validation_failed',
@@ -80,13 +83,16 @@ export function registerErrorHandling(app: FastifyInstance, options: ErrorHandle
       // Raised by Fastify or a plugin (malformed JSON, body too large, rate limit...).
       const code = codeForStatus(status);
       const fastifyCode = (error as FastifyError).code;
-      const message =
-        fastifyCode === 'FST_ERR_VALIDATION' ? 'Invalid request.' : messageOf(error);
+      const message = fastifyCode === 'FST_ERR_VALIDATION' ? 'Invalid request.' : messageOf(error);
       return send(reply, status, { code, message, requestId });
     }
 
     request.log.error({ err: error }, 'unhandled error');
     options.reportError(error, request);
-    return send(reply, 500, { code: 'internal_error', message: 'Internal server error.', requestId });
+    return send(reply, 500, {
+      code: 'internal_error',
+      message: 'Internal server error.',
+      requestId,
+    });
   });
 }

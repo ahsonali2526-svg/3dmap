@@ -70,12 +70,39 @@ Written with `recordAudit(tx, entry)` from `src/audit.ts`, inside the transactio
 that makes the change. Append-only at the database level. `actor_user_id` is not a
 foreign key on purpose: the log keeps the id after the account is deleted.
 
+## Two roles: the owner and `pk3d_app`
+
+Migrations run as the role that owns the schema (`DATABASE_MIGRATION_URL`). The
+running apps connect as `pk3d_app` (`DATABASE_URL`), created by
+`migrations/0003_runtime_role.sql`: not a superuser, owns nothing, ordinary row
+access to the application tables, and only INSERT and SELECT on `audit_log`. It
+therefore cannot delete or change audit rows, drop or disable the append-only
+triggers, or switch them off with `session_replication_role`
+(`test/runtime-role.test.ts` tries each of these as that role).
+
+- The migration creates the role without a password. `pnpm db:migrate`
+  (`src/cli/migrate.ts`) then sets its password to the one in `DATABASE_URL`;
+  running it again after changing that password rotates it.
+- Every later migration that creates a table or sequence must `GRANT` the
+  application role what it needs (normally `SELECT, INSERT, UPDATE, DELETE`).
+  There are deliberately no default privileges: they would also apply when
+  `pg_restore --clean` re-creates `audit_log`, quietly giving the application
+  UPDATE and DELETE on it. The test fails for a table without its grant; an
+  append-only table gets `SELECT, INSERT` only and an entry in the test.
+- `inspectRole` / `roleProblems` (`src/app-role.ts`) are what the API uses at
+  start-up to refuse a superuser or owner connection in production.
+- Tests: `@pk3d/db/testing` gives every package the same test password for the
+  role, because roles are cluster-wide and CI runs several suites against one
+  server.
+
 ## Tests
 
-`pnpm --filter @pk3d/db test`. Tests that need a server are skipped (and shown as
-skipped) unless `TEST_DATABASE_URL` points at a PostgreSQL with PostGIS available
-and a role that may create databases; each test file creates and drops its own
-scratch database.
+`pnpm --filter @pk3d/db test`. The tests that need a server use
+`TEST_DATABASE_URL` when it points at a PostgreSQL with PostGIS available and a
+role that may create databases; otherwise they start a throwaway Docker
+container and remove it afterwards. With neither they are skipped (and shown as
+skipped; in CI that is an error). Each test file creates and drops its own
+scratch database. To use your own server:
 
 ```sh
 docker run -d --name pk3d-test-db -e POSTGRES_USER=pk3d -e POSTGRES_PASSWORD=pk3d \

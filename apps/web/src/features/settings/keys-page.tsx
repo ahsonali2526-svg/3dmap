@@ -110,7 +110,7 @@ function KeysPage() {
         />
       ) : (
         <ul aria-label={t('keys.listLabel')} className="grid gap-4 sm:grid-cols-2">
-          {status.data.map((item) => (
+          {status.data.providers.map((item) => (
             <ProviderCard key={item.id} status={item} />
           ))}
         </ul>

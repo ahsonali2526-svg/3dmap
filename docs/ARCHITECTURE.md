@@ -97,7 +97,17 @@ pakistan-3d-map/
 - **Auth**: better-auth, cookie sessions, argon2id, roles `admin | editor |
   viewer` from one permission table in `packages/shared` used by both API
   guards and UI. Every mutating request writes an `audit_log` row
-  (actor, action, target, before/after, ip, time) in the same transaction.
+  (actor, action, target, before/after, ip, time). For changes the API makes
+  itself (account administration) the row is in the same transaction as the
+  change. Sign-in, sign-up, sign-out and password change are committed by
+  better-auth first and audited immediately afterwards, not atomically: if
+  that write fails, sign-in deletes the session it created and sign-up deletes
+  the account it created (so nothing unaudited is usable); a password change
+  or sign-out stands and the request answers 500.
+- **Database roles**: migrations run as the schema owner; the API and worker
+  connect as `pk3d_app`, which is not a superuser, owns nothing, and has only
+  INSERT and SELECT on `audit_log`. Append-only is therefore enforced by
+  privilege for the application and by trigger for the owner.
 - **worker**: BullMQ Job Schedulers. One poller per feed writes the latest
   snapshot to Valkey, appends to a history table (partitioned by month) and
   publishes on Valkey pub/sub; the API fans that out to WebSocket subscribers.

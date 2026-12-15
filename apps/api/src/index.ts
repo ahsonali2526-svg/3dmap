@@ -3,7 +3,7 @@
  * Valkey, start the Fastify server, and shut down cleanly on SIGTERM / SIGINT.
  */
 import { sql } from 'drizzle-orm';
-import { createDatabase } from '@pk3d/db';
+import { APP_DATABASE_ROLE, createDatabase, inspectRole, roleProblems } from '@pk3d/db';
 import { EnvValidationError } from '@pk3d/shared';
 import { buildApp } from './app';
 import { loadConfig, type AppConfig } from './config/env';
@@ -65,6 +65,23 @@ async function main(): Promise<void> {
       waitForValkey(valkey, STARTUP_TIMEOUT_MS),
       waitForValkey(subscriber, STARTUP_TIMEOUT_MS),
     ]);
+    // The API must run as the restricted application role (pk3d_app), never as
+    // the schema owner or a superuser: only then is the audit log append-only
+    // for a compromised API. See packages/db/migrations/0003_runtime_role.sql.
+    const role = await inspectRole(database.pool);
+    const problems = roleProblems(role);
+    if (problems.length > 0) {
+      const summary = `DATABASE_URL connects as "${role.role}", which must not run the API: ${problems.join('; ')}.`;
+      const remedy =
+        role.role === APP_DATABASE_ROLE
+          ? `Its privileges are wider than the migrations grant (a restore or a manual GRANT?). ` +
+            `As the owner run: REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM ${APP_DATABASE_ROLE}; ` +
+            `and make sure it is neither a superuser nor the table's owner.`
+          : `Use the application role (${APP_DATABASE_ROLE}): set DATABASE_MIGRATION_URL to the owner, ` +
+            `DATABASE_URL to ${APP_DATABASE_ROLE}, and run the migrate command. See .env.example.`;
+      if (config.isProduction) throw new Error(`${summary} ${remedy}`);
+      console.warn(`[${SERVICE_NAME}] WARNING: ${summary} ${remedy}`);
+    }
     app = await buildApp({ config, database, valkey, subscriber, reporter });
     await app.listen({ host: env.API_HOST, port: env.API_PORT });
   } catch (error) {

@@ -57,4 +57,35 @@ describe('logical CSS utilities', () => {
     );
     expect(offenders).toEqual([]);
   });
+
+  it('pads for device safe areas on physical sides, at every breakpoint', () => {
+    // A notch or rounded corner stays on the same physical side in Urdu, so
+    // env(safe-area-inset-left/right) must sit in pl-/pr- (or left-/right-),
+    // never in the logical ps-/pe- that swap sides with the text direction.
+    const LOGICAL_WITH_INSET =
+      /(?<![\w-])(?:[mp][se]|start|end)-\[[^\]]*safe-area-inset-(?:left|right)/;
+    const files = sourceFiles(SRC);
+    const offenders = files.flatMap((file) =>
+      readFileSync(file, 'utf8')
+        .split('\n')
+        .flatMap((line, index) =>
+          LOGICAL_WITH_INSET.test(line) ? [`${relative(SRC, file)}:${index + 1}`] : [],
+        ),
+    );
+    expect(offenders).toEqual([]);
+
+    // The top bar: both sides padded for the insets, also from the sm breakpoint
+    // up (a phone in landscape), with no plain padding overriding them.
+    const topBar = readFileSync(join(SRC, 'app/top-bar.tsx'), 'utf8');
+    const header = /<header className="([^"]+)"/.exec(topBar)?.[1]?.split(/\s+/) ?? [];
+    for (const expected of [
+      'pl-[max(0.5rem,env(safe-area-inset-left))]',
+      'pr-[max(0.5rem,env(safe-area-inset-right))]',
+      'sm:pl-[max(1rem,env(safe-area-inset-left))]',
+      'sm:pr-[max(1rem,env(safe-area-inset-right))]',
+    ]) {
+      expect(header).toContain(expected);
+    }
+    expect(header.filter((name) => /^(?:\w+:)?p[xse]?-/.test(name))).toEqual([]);
+  });
 });
