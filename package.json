@@ -1,0 +1,37 @@
+{
+  "name": "pakistan-3d-map",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Live 3D map of Pakistan (monorepo root)",
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22.22"
+  },
+  "scripts": {
+    "postinstall": "node -e \"require('node:fs').existsSync('scripts/ensure-pnpm-native.mjs')&&import('./scripts/ensure-pnpm-native.mjs')\"",
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "eslint . --max-warnings 0 && prettier --check .",
+    "lint:fix": "eslint . --fix && prettier --write .",
+    "format": "prettier --write .",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "e2e": "pnpm --filter @pk3d/e2e run e2e",
+    "db:generate": "pnpm --filter @pk3d/db run generate",
+    "db:migrate": "pnpm --filter @pk3d/db run migrate",
+    "db:seed": "pnpm --filter @pk3d/db run seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "catalog:",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "eslint-plugin-react-hooks": "catalog:",
+    "globals": "catalog:",
+    "prettier": "catalog:",
+    "turbo": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:"
+  }
+}

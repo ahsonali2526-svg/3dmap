@@ -1,0 +1,45 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+out/
+*.tsbuildinfo
+.turbo/
+.vite/
+.vitest/
+coverage/
+
+# env and secrets (only .env.example is committed)
+.env
+.env.*
+!.env.example
+
+# tests
+playwright-report/
+test-results/
+blob-report/
+
+# data produced by the pipeline or by containers (large, reproducible)
+/data/
+/pipeline/**/cache/
+/pipeline/**/work/
+*.pmtiles
+*.mbtiles
+*.osm.pbf
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# editors / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp

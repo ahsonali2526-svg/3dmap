@@ -1,0 +1,260 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@import '@fontsource-variable/hanken-grotesk/wght.css';
+@import '@fontsource-variable/space-grotesk/wght.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
+@import '@fontsource-variable/noto-naskh-arabic/wght.css';
+@import '@fontsource-variable/noto-nastaliq-urdu/wght.css';
+
+/*
+ * Design tokens: "Survey" theme.
+ *
+ * A cartographer's palette: ink-blue night surfaces, jade for interactive
+ * elements and "live/enabled", and survey-marker amber for attention. The dark
+ * theme is the primary one (a 3D globe reads best on a dark frame); the light
+ * theme is warm paper. Components only ever use the semantic tokens below.
+ *
+ * Direction: only logical utilities are allowed in this app (ms-/me-/ps-/pe-/
+ * start-/end-/text-start/text-end); tests/logical-css.test.ts enforces it.
+ */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+
+  --background: oklch(0.972 0.008 95);
+  --foreground: oklch(0.23 0.025 240);
+  --card: oklch(0.992 0.004 95);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.998 0.002 95);
+  --popover-foreground: var(--foreground);
+  --muted: oklch(0.935 0.01 95);
+  --muted-foreground: oklch(0.46 0.022 240);
+  --border: oklch(0.875 0.012 95);
+  --input: oklch(0.8 0.014 95);
+  --primary: oklch(0.43 0.095 168);
+  --primary-foreground: oklch(0.985 0.01 168);
+  --secondary: oklch(0.925 0.012 95);
+  --secondary-foreground: var(--foreground);
+  --accent: oklch(0.93 0.03 168);
+  --accent-foreground: oklch(0.27 0.06 168);
+  --marker: oklch(0.56 0.13 62);
+  --marker-foreground: oklch(0.99 0.01 80);
+  --marker-soft: oklch(0.94 0.05 85);
+  --destructive: oklch(0.52 0.19 27);
+  --destructive-foreground: oklch(0.985 0.01 27);
+  --destructive-soft: oklch(0.95 0.03 27);
+  --success: oklch(0.45 0.11 160);
+  --success-soft: oklch(0.94 0.04 160);
+  --ring: oklch(0.52 0.11 168);
+  --grid-line: oklch(0.23 0.025 240 / 0.07);
+  --grid-line-strong: oklch(0.23 0.025 240 / 0.12);
+  --shadow-color: oklch(0.3 0.03 240 / 0.14);
+
+  --radius: 0.625rem;
+
+  --pk-font-sans:
+    'Hanken Grotesk Variable', 'Noto Naskh Arabic Variable', ui-sans-serif, system-ui, sans-serif;
+  --pk-font-display:
+    'Space Grotesk Variable', 'Noto Nastaliq Urdu Variable', ui-sans-serif, system-ui, sans-serif;
+  --pk-font-mono: 'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: oklch(0.165 0.02 238);
+  --foreground: oklch(0.945 0.012 215);
+  --card: oklch(0.205 0.022 238);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.235 0.024 238);
+  --popover-foreground: var(--foreground);
+  --muted: oklch(0.245 0.022 238);
+  --muted-foreground: oklch(0.725 0.025 225);
+  --border: oklch(0.31 0.024 238);
+  --input: oklch(0.38 0.026 238);
+  --primary: oklch(0.8 0.125 168);
+  --primary-foreground: oklch(0.19 0.04 172);
+  --secondary: oklch(0.265 0.024 238);
+  --secondary-foreground: var(--foreground);
+  --accent: oklch(0.29 0.04 190);
+  --accent-foreground: oklch(0.93 0.05 168);
+  --marker: oklch(0.83 0.135 82);
+  --marker-foreground: oklch(0.22 0.04 80);
+  --marker-soft: oklch(0.3 0.05 80);
+  --destructive: oklch(0.7 0.17 25);
+  --destructive-foreground: oklch(0.17 0.03 25);
+  --destructive-soft: oklch(0.28 0.06 25);
+  --success: oklch(0.8 0.125 168);
+  --success-soft: oklch(0.28 0.05 168);
+  --ring: oklch(0.8 0.125 168);
+  --grid-line: oklch(0.945 0.012 215 / 0.05);
+  --grid-line-strong: oklch(0.945 0.012 215 / 0.09);
+  --shadow-color: oklch(0.08 0.02 238 / 0.6);
+}
+
+/*
+ * Urdu: Naskh for interface text (compact, legible at small sizes), Nastaliq
+ * for headings. Latin fragments inside Urdu text (env variable names, email
+ * addresses) still fall through to the Latin faces via unicode-range.
+ */
+:root:lang(ur) {
+  --pk-font-sans:
+    'Noto Naskh Arabic Variable', 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --pk-font-display:
+    'Noto Nastaliq Urdu Variable', 'Noto Naskh Arabic Variable', ui-sans-serif, system-ui,
+    sans-serif;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-marker: var(--marker);
+  --color-marker-foreground: var(--marker-foreground);
+  --color-marker-soft: var(--marker-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-ring: var(--ring);
+
+  --font-sans: var(--pk-font-sans);
+  --font-display: var(--pk-font-display);
+  --font-mono: var(--pk-font-mono);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --shadow-panel: 0 1px 0 0 var(--grid-line-strong), 0 12px 32px -12px var(--shadow-color);
+  --shadow-pop: 0 0 0 1px var(--grid-line-strong), 0 16px 40px -8px var(--shadow-color);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    font-family: var(--pk-font-sans);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    font-optical-sizing: auto;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: 'ss01', 'cv11';
+  }
+
+  /* Naskh sits a little small next to Latin at the same size. */
+  :root:lang(ur) body {
+    font-size: 1.0625rem;
+    line-height: 1.8;
+    font-feature-settings: normal;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--primary) 35%, transparent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Small-caps style label used for section eyebrows and table headers. */
+@utility eyebrow {
+  font-family: var(--pk-font-mono);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/*
+ * A surveyor's graticule: a fine grid with a stronger line every fifth cell.
+ * Purely decorative backdrop (login page, empty map frame); it is not a map.
+ */
+@utility bg-graticule {
+  background-image:
+    linear-gradient(to right, var(--grid-line-strong) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line-strong) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size:
+    160px 160px,
+    160px 160px,
+    32px 32px,
+    32px 32px;
+  background-position: center center;
+}
+
+/*
+ * Unlayered on purpose so they win over utilities: Arabic script must never be
+ * letter-spaced or upper-cased, and Nastaliq needs a tall line box or its
+ * descending strokes are clipped.
+ */
+:root:lang(ur) .eyebrow {
+  font-family: var(--pk-font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root:lang(ur) .font-display {
+  line-height: 2.2;
+  letter-spacing: 0;
+}
+
+:root:lang(ur) .tracking-tight,
+:root:lang(ur) .tracking-wide {
+  letter-spacing: 0;
+}
+
+/* Latin technical strings (env variable names, ids) keep LTR order inside RTL text. */
+.font-mono {
+  direction: ltr;
+  unicode-bidi: isolate;
+}

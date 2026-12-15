@@ -1,0 +1,4 @@
+{
+  "extends": "@pk3d/config/tsconfig/library.json",
+  "include": ["src", "vitest.config.ts"]
+}

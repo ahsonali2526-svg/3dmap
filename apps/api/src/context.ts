@@ -1,0 +1,19 @@
+import type { DatabaseHandle } from '@pk3d/db';
+import type { Auth } from './auth/auth';
+import type { AppConfig } from './config/env';
+import type { ProviderRegistry } from './providers/registry';
+import type { Valkey } from './valkey';
+import type { RealtimeHub } from './ws/hub';
+
+/** What route modules receive: every dependency is explicit, nothing is global. */
+export interface AppContext {
+  config: AppConfig;
+  database: DatabaseHandle;
+  /** Commands and PUBLISH. */
+  valkey: Valkey;
+  auth: Auth;
+  providers: ProviderRegistry;
+  realtime: RealtimeHub;
+}
+
+export const SERVICE_NAME = 'pk3d-api';

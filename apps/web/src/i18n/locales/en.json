@@ -1,0 +1,264 @@
+{
+  "app": {
+    "name": "Pakistan 3D Map",
+    "shortName": "Pakistan 3D",
+    "tagline": "A live, three-dimensional map of Pakistan."
+  },
+  "common": {
+    "loading": "Loading…",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "close": "Close",
+    "dismiss": "Dismiss",
+    "signOut": "Sign out",
+    "signingOut": "Signing out…",
+    "skipToContent": "Skip to main content"
+  },
+  "nav": {
+    "label": "Main navigation",
+    "openMenu": "Open navigation menu",
+    "map": "Map",
+    "users": "Users",
+    "audit": "Audit log",
+    "keys": "Provider keys"
+  },
+  "language": {
+    "label": "Language",
+    "switchTo": "Switch language to {{language}}",
+    "en": "English",
+    "ur": "Urdu"
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "Match device"
+  },
+  "userMenu": {
+    "label": "Account menu",
+    "signedInAs": "Signed in as",
+    "signOutFailed": "Could not sign out. Check your connection and try again."
+  },
+  "roles": {
+    "admin": "Administrator",
+    "editor": "Editor",
+    "viewer": "Viewer",
+    "system": "System",
+    "anonymous": "Not signed in"
+  },
+  "session": {
+    "checking": "Checking your session…",
+    "errorTitle": "We could not reach the server",
+    "errorBody": "Your session could not be checked. Make sure you are online, then try again."
+  },
+  "login": {
+    "title": "Sign in",
+    "subtitle": "Use the account your administrator created for you.",
+    "email": "Email address",
+    "password": "Password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "noSelfSignup": "There is no self sign-up. Ask an administrator for an account or a password reset.",
+    "errors": {
+      "summary": "Sign-in failed",
+      "emailRequired": "Enter your email address.",
+      "emailInvalid": "Enter a valid email address, like name@example.com.",
+      "passwordRequired": "Enter your password.",
+      "invalidCredentials": "The email address or password is incorrect.",
+      "accountDisabled": "This account has been disabled. Contact an administrator.",
+      "rateLimited": "Too many attempts. Wait a minute, then try again.",
+      "network": "The server could not be reached. Check your connection and try again.",
+      "generic": "Something went wrong while signing in. Try again."
+    }
+  },
+  "map": {
+    "regionLabel": "Map area",
+    "eyebrow": "Phase 0 · Foundation",
+    "title": "3D map arrives in Phase 1",
+    "body": "This space is reserved for the 3D globe. Nothing is drawn here yet, and no placeholder data is shown in its place.",
+    "readyTitle": "Working today",
+    "readyAccounts": "Accounts, roles and sign-in",
+    "readyAudit": "Audit log of every change",
+    "readyKeys": "Provider key status",
+    "readyLanguages": "English and Urdu, light and dark"
+  },
+  "users": {
+    "title": "Users",
+    "description": "Create accounts, change roles and disable access. Every change is recorded in the audit log.",
+    "add": "Add user",
+    "tableCaption": "All accounts",
+    "columns": {
+      "name": "Name",
+      "email": "Email",
+      "role": "Role",
+      "status": "Status",
+      "created": "Created",
+      "actions": "Actions"
+    },
+    "roleFor": "Role for {{name}}",
+    "status": {
+      "active": "Active",
+      "disabled": "Disabled"
+    },
+    "you": "You",
+    "ownAccountNote": "You cannot change your own role or disable your own account.",
+    "disable": "Disable",
+    "enable": "Enable",
+    "disableNamed": "Disable {{name}}",
+    "enableNamed": "Enable {{name}}",
+    "empty": "No accounts yet.",
+    "loadError": "The user list could not be loaded.",
+    "toast": {
+      "created": "Account created for {{email}}",
+      "roleChanged": "{{name}} is now: {{role}}",
+      "disabled": "{{name}} has been disabled",
+      "enabled": "{{name}} has been enabled",
+      "updateFailed": "The change was not saved"
+    },
+    "create": {
+      "title": "Add a user",
+      "description": "The person signs in with this email address and password. Share the password with them securely.",
+      "name": "Full name",
+      "email": "Email address",
+      "password": "Initial password",
+      "passwordHint": "At least {{min}} characters.",
+      "role": "Role",
+      "submit": "Create account",
+      "submitting": "Creating…",
+      "errors": {
+        "nameRequired": "Enter the person's name.",
+        "nameTooLong": "Use {{max}} characters or fewer.",
+        "emailRequired": "Enter an email address.",
+        "emailInvalid": "Enter a valid email address, like name@example.com.",
+        "passwordTooShort": "Use at least {{min}} characters.",
+        "passwordTooLong": "Use {{max}} characters or fewer.",
+        "emailTaken": "An account with this email address already exists."
+      }
+    },
+    "roleHelp": {
+      "admin": "Full access, including users and the audit log.",
+      "editor": "Can add and change map content.",
+      "viewer": "Can view the map only."
+    }
+  },
+  "audit": {
+    "title": "Audit log",
+    "description": "A permanent record of who changed what, and when. Entries cannot be edited or deleted.",
+    "tableCaption": "Audit entries, newest first",
+    "columns": {
+      "time": "Time",
+      "actor": "Who",
+      "action": "Action",
+      "target": "Target",
+      "ip": "IP address",
+      "details": "Details"
+    },
+    "view": "View",
+    "viewDetails": "View details of {{action}}",
+    "loadMore": "Load older entries",
+    "loadingMore": "Loading…",
+    "end": "You have reached the oldest entry.",
+    "empty": "Nothing has been recorded yet.",
+    "loadError": "The audit log could not be loaded.",
+    "noTarget": "None",
+    "detail": {
+      "title": "Audit entry",
+      "before": "Before",
+      "after": "After",
+      "none": "Nothing recorded",
+      "requestId": "Request ID"
+    }
+  },
+  "keys": {
+    "title": "Provider keys",
+    "description": "Optional services that need a key from an outside provider. A service without a key stays switched off; nothing is simulated in its place.",
+    "readOnlyTitle": "This page is read-only",
+    "readOnlyBody": "Keys are set in the server's .env file and are never sent to the browser. After adding a key, restart the API server and reload this page.",
+    "enabled": "Enabled",
+    "addKey": "Add a key to enable",
+    "setOnServer": "Set on the server:",
+    "listLabel": "Provider services",
+    "loadError": "Provider status could not be loaded.",
+    "reasons": {
+      "missing_key": "No key has been set for this service.",
+      "not_configured": "This service has not been configured yet.",
+      "invalid_config": "The configuration for this service is not valid."
+    },
+    "enabledNote": "A key is present. It is checked by the provider when the service is first used."
+  },
+  "features": {
+    "google_maps": {
+      "name": "Google Map Tiles",
+      "description": "Photorealistic 3D tiles and Google 2D satellite and traffic tiles."
+    },
+    "cesium_ion": {
+      "name": "Cesium ion",
+      "description": "Hosted terrain and tilesets. Not needed by default: terrain and tiles are self-hosted."
+    },
+    "satellite_imagery": {
+      "name": "Satellite imagery",
+      "description": "Satellite basemap from Esri, Mapbox or Google."
+    },
+    "tomtom_traffic": {
+      "name": "TomTom traffic",
+      "description": "Live traffic flow and incidents."
+    },
+    "mapillary": {
+      "name": "Mapillary",
+      "description": "Street-level photos."
+    },
+    "assistant": {
+      "name": "Map assistant",
+      "description": "Ask questions about the map in plain language (Anthropic API)."
+    },
+    "error_monitoring": {
+      "name": "Error monitoring",
+      "description": "Sends server error reports to Sentry or GlitchTip."
+    }
+  },
+  "offline": {
+    "banner": "You are offline. Changes cannot be saved until the connection returns."
+  },
+  "pwa": {
+    "updateTitle": "A new version is available",
+    "updateBody": "Reload to use the latest version.",
+    "reload": "Reload",
+    "offlineReady": "The app is ready to open without a connection"
+  },
+  "toast": {
+    "regionLabel": "Notification"
+  },
+  "errors": {
+    "bad_request": "The request was not understood.",
+    "validation_failed": "Some of the information is not valid. Check the form and try again.",
+    "unauthenticated": "Your session has ended. Sign in again.",
+    "forbidden": "You do not have permission to do this.",
+    "not_found": "This item could not be found.",
+    "conflict": "This conflicts with something that already exists.",
+    "payload_too_large": "This is too large to send.",
+    "rate_limited": "Too many requests. Wait a moment, then try again.",
+    "feature_disabled": "This feature is switched off on the server. Add a key to enable it.",
+    "upstream_error": "An outside service did not respond. Try again later.",
+    "internal_error": "The server ran into a problem. Try again.",
+    "network_error": "The server could not be reached. Check your connection.",
+    "invalid_response": "The server sent a response this app did not expect."
+  },
+  "notFound": {
+    "code": "404",
+    "title": "Page not found",
+    "body": "There is nothing at this address. It may have moved, or the link may be wrong.",
+    "home": "Back to the map"
+  },
+  "forbidden": {
+    "code": "403",
+    "title": "You do not have access to this page",
+    "body": "This page is for administrators. If you need access, ask an administrator to change your role."
+  },
+  "routeError": {
+    "title": "Something went wrong",
+    "body": "This screen failed to load. Reloading usually fixes it.",
+    "reload": "Reload the page"
+  }
+}

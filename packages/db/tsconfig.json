@@ -1,0 +1,4 @@
+{
+  "extends": "@pk3d/config/tsconfig/node.json",
+  "include": ["src", "test", "drizzle.config.ts", "vitest.config.ts"]
+}

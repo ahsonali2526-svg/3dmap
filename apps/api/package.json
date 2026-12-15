@@ -1,0 +1,51 @@
+{
+  "name": "@pk3d/api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fastify API: REST, WebSocket, auth, provider proxies",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
+    "build": "tsdown",
+    "start": "node dist/index.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@fastify/cookie": "catalog:",
+    "@fastify/cors": "catalog:",
+    "@fastify/helmet": "catalog:",
+    "@fastify/rate-limit": "catalog:",
+    "@fastify/sensible": "catalog:",
+    "@fastify/swagger": "catalog:",
+    "@fastify/swagger-ui": "catalog:",
+    "@fastify/websocket": "catalog:",
+    "@node-rs/argon2": "catalog:",
+    "@pk3d/db": "workspace:*",
+    "@pk3d/shared": "workspace:*",
+    "@sentry/node": "catalog:",
+    "better-auth": "catalog:",
+    "bullmq": "catalog:",
+    "drizzle-orm": "catalog:",
+    "fastify": "catalog:",
+    "fastify-plugin": "catalog:",
+    "fastify-type-provider-zod": "catalog:",
+    "ioredis": "catalog:",
+    "openapi-types": "catalog:",
+    "pg": "catalog:",
+    "pino": "catalog:",
+    "ws": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@pk3d/config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/pg": "catalog:",
+    "@types/ws": "catalog:",
+    "pino-pretty": "catalog:",
+    "tsdown": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

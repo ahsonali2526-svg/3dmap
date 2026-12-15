@@ -1,0 +1,31 @@
+{
+  "name": "@pk3d/shared",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Schemas, roles, permissions and types shared by web, api and worker",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./roles": "./src/roles.ts",
+    "./permissions": "./src/permissions.ts",
+    "./features": "./src/features.ts",
+    "./env": "./src/env.ts",
+    "./errors": "./src/errors.ts",
+    "./realtime": "./src/realtime.ts",
+    "./api": "./src/api.ts",
+    "./contracts/*": "./src/contracts/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@pk3d/config": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
