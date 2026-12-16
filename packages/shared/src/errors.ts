@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { featureIdSchema, type FeatureId } from './features';
+import {
+  featureDisabledReasonSchema,
+  featureIdSchema,
+  type FeatureDisabledReason,
+  type FeatureId,
+} from './features';
 
 /**
  * Every error body the API returns has this shape, whatever the status code.
@@ -57,6 +62,8 @@ export const apiErrorSchema = z.object({
   issues: z.array(apiErrorIssueSchema).optional(),
   /** Present with `feature_disabled`: which feature needs a key. */
   feature: featureIdSchema.optional(),
+  /** Present with `feature_disabled`: why the feature is off (for example `missing_key`). */
+  reason: featureDisabledReasonSchema.optional(),
 });
 
 export type ApiError = z.infer<typeof apiErrorSchema>;
@@ -70,9 +77,14 @@ export function apiError(
 }
 
 /** Body of the 503 sent when a feature's key is missing. */
-export function featureDisabledError(feature: FeatureId, requestId?: string): ApiError {
+export function featureDisabledError(
+  feature: FeatureId,
+  requestId?: string,
+  reason?: FeatureDisabledReason,
+): ApiError {
   return apiError('feature_disabled', `Feature "${feature}" is not enabled on this server.`, {
     feature,
+    ...(reason === undefined ? {} : { reason }),
     ...(requestId === undefined ? {} : { requestId }),
   });
 }

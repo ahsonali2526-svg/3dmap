@@ -1,0 +1,23 @@
+/*
+ * The only CSS the engine needs (Cesium's own widget stylesheet is not
+ * loaded: it styles controls this app does not use).
+ */
+.cesium-widget {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.cesium-widget canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  /* The engine handles pan, pinch, twist and tilt itself. */
+  touch-action: none;
+  outline: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}

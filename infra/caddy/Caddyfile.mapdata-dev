@@ -1,0 +1,27 @@
+# Development only: serves the map data next to "pnpm dev".
+#
+# In production Caddy serves /terrain and /tiles next to the app (Caddyfile).
+# In development the app is served by Vite, which proxies those two paths to
+# this small server (DEV_MAP_DATA_URL, default http://localhost:8790), so the
+# browser sees exactly the production routes, headers and 404 behaviour.
+# Started by "docker compose up -d" (service "mapdata" in infra/compose/compose.yaml).
+{
+	admin off
+	auto_https off
+}
+
+import mapdata.caddy
+
+:8790 {
+	encode zstd gzip
+	handle /healthz {
+		respond "ok" 200
+	}
+	import mapdata
+	handle {
+		respond 404
+	}
+	handle_errors {
+		respond "{err.status_code} {err.status_text}" {err.status_code}
+	}
+}

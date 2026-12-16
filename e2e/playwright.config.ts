@@ -22,7 +22,16 @@ const executablePath = process.env['PLAYWRIGHT_CHROMIUM_EXECUTABLE'];
 if (executablePath !== undefined && !existsSync(executablePath)) {
   throw new Error(`PLAYWRIGHT_CHROMIUM_EXECUTABLE does not exist: ${executablePath}`);
 }
-const launchOptions = executablePath === undefined ? {} : { executablePath };
+/**
+ * The map needs WebGL. Headless Chromium on a machine without a GPU (CI, this
+ * container) draws it in software (SwiftShader); these flags make sure a
+ * context is granted there. Verified on 2026-12-15 with Chromium 1243: the
+ * renderer reports "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device ...))".
+ * Software rendering is slow (4 to 10 frames a second on the map), so map
+ * tests must wait for states, never for durations.
+ */
+const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+const launchOptions = executablePath === undefined ? { args } : { args, executablePath };
 
 export default defineConfig({
   testDir: './tests',

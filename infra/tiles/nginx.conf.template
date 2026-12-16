@@ -1,0 +1,77 @@
+# Tile cache in front of the renderer (tileserver-gl). The renderer draws a
+# raster tile from the vector tiles on the first request (tens to hundreds of
+# milliseconds); this cache keeps the PNG so every later request is a file read.
+#
+# Public contract (everything else is 404):
+#   GET /tiles/basemap/{version}/{style}/{z}/{x}/{y}.png        256 px
+#   GET /tiles/basemap/{version}/{style}/{z}/{x}/{y}@2x.png     512 px, same area (retina)
+#   GET /tiles/basemap/manifest.json                            version, zoom range, attribution
+#   GET /healthz
+# style = streets | dark; z = 0..18; .webp is accepted in place of .png.
+# {version} is the dataset version from manifest.json. It is only part of the
+# cache key: a new build gets a new version, so old cached tiles are never
+# served for new data and clients can cache for a long time.
+
+proxy_cache_path /var/cache/nginx/tiles levels=1:2 keys_zone=tiles:32m
+                 max_size=${TILES_CACHE_MAX_SIZE} inactive=180d use_temp_path=off;
+
+upstream renderer {
+  server ${TILES_RENDER_HOST}:8080;
+  keepalive 8;
+}
+
+map $tile_z $tile_z_ok {
+  default 0;
+  "~^([0-9]|1[0-8])$" 1;
+}
+
+server {
+  listen 8080;
+  server_name _;
+  server_tokens off;
+  access_log off;
+
+  location = /healthz {
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+
+  location = /tiles/basemap/manifest.json {
+    alias /data/basemap-manifest.json;
+    default_type application/json;
+    add_header Cache-Control "no-cache" always;
+    add_header Access-Control-Allow-Origin "*" always;
+  }
+
+  location ~ "^/tiles/basemap/(?<tile_ver>[A-Za-z0-9._-]{1,64})/(?<tile_style>streets|dark)/(?<tile_z>[0-9]{1,2})/(?<tile_x>[0-9]{1,7})/(?<tile_y>[0-9]{1,7})(?<tile_scale>@2x)?\.(?<tile_fmt>png|webp)$" {
+    if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+    if ($tile_z_ok = 0) { return 404; }
+
+    proxy_pass http://renderer/styles/$tile_style/256/$tile_z/$tile_x/$tile_y$tile_scale.$tile_fmt;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host renderer;
+    proxy_read_timeout 60s;
+
+    proxy_cache tiles;
+    proxy_cache_key "$tile_ver/$tile_style/$tile_z/$tile_x/$tile_y$tile_scale.$tile_fmt";
+    proxy_cache_valid 200 180d;
+    proxy_cache_valid 404 1m;
+    # No proxy_cache_lock: nginx re-checks a locked entry only every 500 ms,
+    # which is slower than rendering the tile twice (about 60 ms).
+    proxy_cache_use_stale error timeout updating http_502 http_503 http_504;
+    proxy_ignore_headers Cache-Control Expires Set-Cookie Vary;
+    proxy_hide_header Cache-Control;
+    proxy_hide_header Expires;
+    proxy_hide_header ETag;
+    proxy_hide_header Access-Control-Allow-Origin;
+
+    add_header Cache-Control "public, max-age=2592000, immutable";
+    add_header Access-Control-Allow-Origin "*";
+    add_header X-Tile-Cache $upstream_cache_status;
+  }
+
+  location / {
+    return 404;
+  }
+}

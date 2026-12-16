@@ -12,7 +12,7 @@ test.describe('signing in', () => {
   test('the administrator signs in, sees the app, and signs out', async ({ page }) => {
     await signIn(page, ADMIN);
 
-    await expect(page.getByRole('heading', { name: '3D map arrives in Phase 1' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Map' })).toBeVisible();
 
     await accountMenu(page).click();
     const menu = page.getByRole('menu');

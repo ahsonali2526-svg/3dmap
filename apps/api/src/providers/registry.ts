@@ -38,7 +38,8 @@ export function createProviderRegistry(keys: ProviderKeys): ProviderRegistry {
     status: (id) => ({ ...status(id) }),
     isEnabled: (id) => status(id).enabled,
     requireEnabled: (id) => {
-      if (!status(id).enabled) throw featureDisabled(id);
+      const current = status(id);
+      if (!current.enabled) throw featureDisabled(id, current.reason ?? undefined);
     },
   };
 }

@@ -1,0 +1,86 @@
+/**
+ * Camera arithmetic that does not need the rendering library, kept apart so
+ * it can be unit-tested.
+ */
+
+const DEGREES_PER_RADIAN = 180 / Math.PI;
+
+export function toDegrees(radians: number): number {
+  return radians * DEGREES_PER_RADIAN;
+}
+
+export function toRadians(degrees: number): number {
+  return degrees / DEGREES_PER_RADIAN;
+}
+
+/** Any angle to 0 <= heading < 360. */
+export function normalizeHeading(degrees: number): number {
+  const wrapped = degrees % 360;
+  const positive = wrapped < 0 ? wrapped + 360 : wrapped;
+  // -1e-14 % 360 + 360 rounds to exactly 360.
+  return positive >= 360 ? 0 : positive;
+}
+
+/** Any longitude to -180 <= lon < 180. */
+export function normalizeLongitude(degrees: number): number {
+  const wrapped = (((degrees + 180) % 360) + 360) % 360;
+  return wrapped - 180;
+}
+
+export function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.min(maximum, Math.max(minimum, value));
+}
+
+/**
+ * Metres covered by one CSS pixel at a surface point `distance` metres from a
+ * perspective camera, measured at right angles to the line of sight.
+ *
+ * With no roll, the screen's horizontal axis through the centre is exactly
+ * such a direction and it lies along the ground, so this is the ground scale
+ * across the screen at its centre whatever the tilt. (Up the screen, a tilted
+ * view covers more ground per pixel; a scale bar is horizontal, so that is
+ * the direction that matters.)
+ *
+ * @param distance        metres from the camera to the point at the screen centre
+ * @param verticalFov     the camera's vertical field of view, radians
+ * @param viewportHeight  height of the view in CSS pixels
+ */
+export function metersPerPixel(
+  distance: number,
+  verticalFov: number,
+  viewportHeight: number,
+): number | null {
+  if (!(distance > 0) || !(viewportHeight > 0)) return null;
+  if (!(verticalFov > 0) || verticalFov >= Math.PI) return null;
+  return (2 * distance * Math.tan(verticalFov / 2)) / viewportHeight;
+}
+
+/**
+ * Vertical exaggeration scales heights about a reference height. This undoes
+ * it: from a height on the drawn surface back to the true one.
+ */
+export function unexaggerateHeight(
+  drawnHeight: number,
+  exaggeration: number,
+  relativeHeight: number,
+): number {
+  if (!(exaggeration > 0) || exaggeration === 1) return drawnHeight;
+  return relativeHeight + (drawnHeight - relativeHeight) / exaggeration;
+}
+
+/**
+ * Elevation of the fixed "cartographic" light above the horizon, by camera
+ * height. Close to the ground the light is low enough (45 degrees) to model
+ * slopes; from orbit it is overhead so the visible disc is evenly lit and no
+ * part of it looks like night.
+ */
+export function lightElevationForHeight(cameraHeight: number): number {
+  const LOW = 45;
+  const HIGH = 90;
+  const START = 200_000;
+  const END = 6_000_000;
+  if (!(cameraHeight > START)) return LOW;
+  if (cameraHeight >= END) return HIGH;
+  const t = Math.log(cameraHeight / START) / Math.log(END / START);
+  return LOW + (HIGH - LOW) * t;
+}

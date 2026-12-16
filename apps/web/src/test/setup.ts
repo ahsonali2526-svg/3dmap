@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import i18n from '@/i18n';
+import { MAP_STORE_DEFAULTS, useMapStore } from '@/features/map/map-store';
 import { useToastStore } from '@/stores/toasts';
 import { useUiPrefs } from '@/stores/ui-prefs';
 
@@ -45,6 +46,7 @@ beforeEach(async () => {
   window.localStorage.clear();
   useUiPrefs.setState({ theme: 'system' });
   useToastStore.setState({ toasts: [] });
+  useMapStore.setState({ ...MAP_STORE_DEFAULTS, layers: [] });
   await i18n.changeLanguage('en');
 });
 

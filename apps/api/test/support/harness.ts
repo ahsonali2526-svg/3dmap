@@ -52,6 +52,10 @@ export interface TestAppOptions {
   seed?: boolean;
   wsHeartbeatIntervalMs?: number;
   wsSessionCheckIntervalMs?: number;
+  /** Stand-in for the satellite provider's host. */
+  satelliteEndpoint?: string;
+  satelliteTimeoutMs?: number;
+  mapConfigTtlMs?: number;
 }
 
 async function withAdminClient<T>(url: string, run: (client: pg.Client) => Promise<T>): Promise<T> {
@@ -122,6 +126,13 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
     subscriber,
     reporter,
     logger: pino({ level: 'silent' }),
+    ...(options.satelliteEndpoint === undefined
+      ? {}
+      : { satelliteEndpoint: options.satelliteEndpoint }),
+    ...(options.satelliteTimeoutMs === undefined
+      ? {}
+      : { satelliteTimeoutMs: options.satelliteTimeoutMs }),
+    ...(options.mapConfigTtlMs === undefined ? {} : { mapConfigTtlMs: options.mapConfigTtlMs }),
     ...(options.wsHeartbeatIntervalMs === undefined
       ? {}
       : { wsHeartbeatIntervalMs: options.wsHeartbeatIntervalMs }),

@@ -1,0 +1,96 @@
+import { DEFAULT_BASEMAP_ID, type BasemapId } from '@pk3d/shared/contracts/map';
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type { ActiveLayer, CameraView } from '@/engine';
+import { isCoordinateFormat, type CoordinateFormat } from './lib/coordinates';
+import { DEFAULT_EXAGGERATION, type MapUrlState } from './url-state';
+
+interface MapState {
+  // --- what a link reproduces (together with the camera, which the engine owns) ---
+  basemap: BasemapId;
+  exaggeration: number;
+  /** Bottom first. */
+  layers: ActiveLayer[];
+
+  /**
+   * Where the camera was when the map was last on screen in this tab, so that
+   * coming back from another page (Users, Provider keys) does not reset it.
+   * Not persisted: a fresh visit starts at the home view or at the link's view.
+   */
+  lastView: CameraView | null;
+
+  // --- preferences of this browser ---
+  coordinateFormat: CoordinateFormat;
+
+  // --- transient interface state ---
+  panelOpen: boolean;
+  debug: boolean;
+
+  setBasemap: (basemap: BasemapId) => void;
+  setExaggeration: (exaggeration: number) => void;
+  setLayers: (layers: ActiveLayer[]) => void;
+  setLastView: (view: CameraView | null) => void;
+  /** Take basemap, exaggeration and layers from a link. */
+  applyUrlState: (state: MapUrlState) => void;
+  setCoordinateFormat: (format: CoordinateFormat) => void;
+  setPanelOpen: (open: boolean) => void;
+  setDebug: (debug: boolean) => void;
+}
+
+export const MAP_STORE_DEFAULTS = {
+  basemap: DEFAULT_BASEMAP_ID,
+  exaggeration: DEFAULT_EXAGGERATION,
+  layers: [] as ActiveLayer[],
+  lastView: null,
+  coordinateFormat: 'dd' as CoordinateFormat,
+  panelOpen: false,
+  debug: false,
+} satisfies Partial<MapState>;
+
+/** Map state shared by the map's components. Only `coordinateFormat` is saved (storage key "pk3d-map"). */
+export const useMapStore = create<MapState>()(
+  persist(
+    (set) => ({
+      ...MAP_STORE_DEFAULTS,
+      setBasemap: (basemap) => {
+        set({ basemap });
+      },
+      setExaggeration: (exaggeration) => {
+        set({ exaggeration });
+      },
+      setLayers: (layers) => {
+        set({ layers });
+      },
+      setLastView: (lastView) => {
+        set({ lastView });
+      },
+      applyUrlState: (state) => {
+        set({ basemap: state.basemap, exaggeration: state.exaggeration, layers: state.layers });
+      },
+      setCoordinateFormat: (coordinateFormat) => {
+        set({ coordinateFormat });
+      },
+      setPanelOpen: (panelOpen) => {
+        set({ panelOpen });
+      },
+      setDebug: (debug) => {
+        set({ debug });
+      },
+    }),
+    {
+      name: 'pk3d-map',
+      version: 1,
+      partialize: (state) => ({ coordinateFormat: state.coordinateFormat }),
+      merge: (persisted, current) => {
+        const saved =
+          typeof persisted === 'object' && persisted !== null && 'coordinateFormat' in persisted
+            ? persisted.coordinateFormat
+            : undefined;
+        return {
+          ...current,
+          coordinateFormat: isCoordinateFormat(saved) ? saved : current.coordinateFormat,
+        };
+      },
+    },
+  ),
+);

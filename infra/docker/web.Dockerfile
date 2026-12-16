@@ -75,9 +75,9 @@ RUN addgroup -S -g 1001 caddy \
     && adduser -S -D -H -u 1001 -G caddy caddy \
     && cp /usr/bin/caddy /usr/bin/caddy.plain \
     && mv -f /usr/bin/caddy.plain /usr/bin/caddy \
-    && mkdir -p /data /config /srv \
+    && mkdir -p /data /config /srv /mapdata \
     && chown -R caddy:caddy /data /config
-COPY infra/caddy/Caddyfile /etc/caddy/Caddyfile
+COPY infra/caddy/Caddyfile infra/caddy/mapdata.caddy /etc/caddy/
 COPY --from=build /repo/apps/web/dist /srv
 RUN caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 USER caddy

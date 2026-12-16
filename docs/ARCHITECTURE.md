@@ -12,7 +12,7 @@ through search extracts, not a direct read of the vendor page.
 ┌──────────────────────────────┐          ┌───────────────────────────────────────────┐
 │ React 19 + TS + Vite 8       │  HTTPS   │ caddy (TLS, static web, reverse proxy)    │
 │ Zustand (view/layer state)   │◄────────►│   ├─ /api, /ws  → api  (Fastify 5)        │
-│ TanStack Query (server data) │   WSS    │   ├─ /tiles     → martin (MVT, PMTiles)   │
+│ TanStack Query (server data) │   WSS    │   ├─ /tiles     → tiles (raster, cached)  │
 │ Tailwind 4 + shadcn/Radix    │          │   ├─ /terrain, /3dtiles → static volumes  │
 │ i18next (en, ur + RTL)       │          │   └─ /collab    → collab (Hocuspocus/Yjs) │
 │ CesiumJS 1.148 engine        │          │ worker  (BullMQ: feeds, history, builds)  │
@@ -24,6 +24,12 @@ through search extracts, not a direct read of the vendor page.
 │     heat map, paths, wind)   │          │ glitchtip or Sentry (errors)              │
 └──────────────────────────────┘          └───────────────────────────────────────────┘
 ```
+
+As built in Phase 1, `/tiles` is two things: `/tiles/relief` is static files
+served by Caddy, and `/tiles/basemap` is tileserver-gl (MapLibre Native,
+drawing raster tiles from PMTiles vector tiles) behind an nginx disk cache.
+martin is not in the stack; it remains the candidate for data-layer vector
+tiles in Phase 2. `/3dtiles` and `/collab` do not exist yet.
 
 Rule: **the browser talks only to our origin.** Provider keys live in server
 environment variables. Each provider has a server module that reports
@@ -43,6 +49,10 @@ environment variables. Each provider has a server module that reports
 | Open-Meteo | Free API is **non-commercial**; production needs the paid plan or the self-hosted server | (05) |
 | Reconstruction from street-level sequences | Not built unless Mapillary gives written permission | Terms bar derivative works (09) |
 | Vector tiles in Cesium | Server-rasterised tiles as the baseline; Cesium's experimental `MVTDataProvider` behind a flag | (02) |
+| martin serves `/tiles` | Basemaps are rasterised by **tileserver-gl 5.7** behind an nginx cache; martin is not deployed | Cesium draws raster imagery, so a renderer is needed, not a vector tile server. OpenMapTiles schema (CC-BY) for its low-zoom world data and `name:en` / `name:ur` (pipeline/osm/README) |
+| ctb-quantized-mesh for terrain | **Our own builder** (pydelatin + scipy, `pipeline/terrain`) | Control over the datum step, vertex normals and resumable tiling |
+| OSM extract from Geofabrik | Cut from the **OSM Foundation planet file on AWS** | `download.geofabrik.de` was not reachable from the build machine; the Geofabrik path exists but is untested |
+| Map tiles behind the session | **Public** (no session) for open-data tiles; `/api` stays private | Open data, 720,000 static files, CDN-cacheable; no CORS headers. Satellite imagery, which uses a paid key, does require a session (DEPLOYMENT section 6) |
 
 ## 3. Repository layout
 
@@ -64,9 +74,12 @@ pakistan-3d-map/
 │  └─ lib/            download-with-checksum, SOURCES.md writer
 ├─ infra/
 │  ├─ docker/         Dockerfiles (web, api, worker, postgres+sfcgal)
-│  ├─ martin/  caddy/  photon/  valhalla/
-│  └─ compose/        compose.yaml (dev), compose.prod.yaml, compose.services.yaml
-├─ e2e/               Playwright tests
+│  ├─ caddy/          Caddyfile, mapdata.caddy (/terrain, /tiles routes)
+│  ├─ tiles/          tileserver-gl config, Streets/Dark styles, nginx cache
+│  ├─ photon/  valhalla/            (later phases)
+│  └─ compose/        compose.yaml (dev), compose.prod.yaml, compose.tiles.yaml
+├─ e2e/               Playwright tests; fixtures/mapdata = tiny map data for CI
+├─ data/              built map data (git-ignored): terrain/, tiles/, osm/
 ├─ docs/              ARCHITECTURE, DEPLOYMENT, research/, phase reports + screenshots
 ├─ .github/workflows/ ci.yml
 ├─ SOURCES.md  README.md  .env.example
@@ -93,7 +106,20 @@ pakistan-3d-map/
 
 - **api**: Fastify 5 + zod type provider + OpenAPI. Modules: auth, users,
   audit, sites, uploads, layers, feeds, search, routing, capture, assistant,
-  providers (imagery, google, tomtom, mapillary proxies).
+  providers (imagery, google, tomtom, mapillary proxies). Built so far: auth,
+  users, audit, health, providers status, **map** (`GET /api/map/config`) and
+  **imagery** (the satellite proxy).
+- **Map config**: `GET /api/map/config` (contract in
+  `packages/shared/src/contracts/map.ts`) is computed from what is really
+  there: it reads `layer.json` / `tilejson.json` in the map data directory and
+  asks the tile service for its manifest and for one drawn tile per style. The
+  answer is reused for 15 seconds. A tileset's address carries a hash of its
+  description file, so rebuilt tiles are never served from an old cache.
+- **Satellite proxy**: `GET /api/imagery/satellite/{z}/{x}/{y}`, one adapter
+  per provider (`apps/api/src/providers/satellite`). Session required,
+  per-user rate limit, 10 s provider timeout, no redirects, streamed and never
+  stored; the browser cache lifetime follows the provider's own header, capped
+  per provider, always `private`.
 - **Auth**: better-auth, cookie sessions, argon2id, roles `admin | editor |
   viewer` from one permission table in `packages/shared` used by both API
   guards and UI. Every mutating request writes an `audit_log` row
@@ -120,7 +146,10 @@ pakistan-3d-map/
 ## 6. 3D pipeline
 
 - **Terrain**: GLO-30 (EGM2008) → add EGM2008 geoid → ellipsoidal heights →
-  quantized-mesh tiles to zoom 13 → static hosting. 257 source tiles, 10.4 GB.
+  quantized-mesh tiles to zoom 13 → static hosting. As built: 291 source tiles
+  (11.8 GB) for 60-79 E, 23-39 N, wider than first planned; 721,578 mesh tiles,
+  8.4 GB; levels 0-6 cover the world from a provisional low-resolution source.
+  `geoid.json` next to the mesh lets the app show heights above sea level.
 - **Tier 1 generated cities**: Overture footprints → PostGIS; height =
   tagged height → levels × 3 m → zonal statistic of the Open Buildings 2.5D
   raster → estimate. `year_built` (integer) from the first year of 2016-2023
@@ -152,6 +181,7 @@ pakistan-3d-map/
 | Google 2D tiles (satellite, traffic overlay) | 100,000 tiles/month | $0.60 per 1,000 |
 | Esri World Imagery | 2M tiles/month | $0.15 per 1,000 |
 | Mapbox Satellite | 750K tiles/month (unconfirmed) | $0.25 per 1,000 |
+| MapTiler Satellite | about 100K requests/month, non-commercial only | plans from about $25/month (unconfirmed) |
 | Open-Meteo | non-commercial only | Standard plan, about $29/month for 1M calls (unconfirmed) |
 | TomTom | 50,000 tiles/day (unconfirmed) | about $0.08 per 1,000 tiles (unconfirmed) |
 | Mapillary | free | - |

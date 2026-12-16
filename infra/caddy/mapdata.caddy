@@ -1,0 +1,94 @@
+# Map data routes, shared by the production site (Caddyfile) and the
+# development helper (Caddyfile.mapdata-dev). Import with: import mapdata
+#
+#   /terrain/[v-<hash>/]...          quantized-mesh tiles, layer.json, geoid.json
+#   /tiles/relief/[v-<hash>/]z/x/y   shaded-relief raster tiles
+#   /tiles/basemap/...               Streets and Dark, drawn by the tile service
+#
+# Files come from the map data directory, mounted read-only:
+#   {$MAP_DATA_ROOT:/mapdata}/terrain/tiles/mesh
+#   {$MAP_DATA_ROOT:/mapdata}/terrain/tiles/relief
+# When nothing has been built the directories are empty or missing and every
+# request below is a plain 404; the API then reports "not built" to the UI.
+#
+# Access: these routes need NO session. Everything here is derived from open
+# data (Copernicus DEM, OpenStreetMap, Natural Earth) that anyone may have, a
+# cookie check on some 700,000 static files would cost more than it protects,
+# and public responses can be cached by browsers and a CDN. What is private
+# (accounts, the audit log, key-backed imagery) is under /api and stays there.
+# No CORS headers are sent: other websites cannot read the tiles into a canvas
+# and so cannot use this server as their tile host.
+#
+# Caching: the API puts a version in the path ("v-" + a hash of the tileset's
+# description file, see apps/api/src/modules/map/service.ts). A rebuilt tileset
+# gets a new address, so versioned files are cached for a year and never
+# revalidated. The same files without a version are cached for five minutes.
+(mapdata) {
+	# Decided on the address as requested: by the time the headers are written
+	# the version has already been removed from the path.
+	map {http.request.orig_uri.path} {mapdata_cache} {
+		~^/terrain/v-[0-9a-f]{12}/ "public, max-age=31536000, immutable"
+		~^/tiles/relief/v-[0-9a-f]{12}/ "public, max-age=31536000, immutable"
+		default "public, max-age=300"
+	}
+
+	# ---- Terrain ---------------------------------------------------------
+	@terrain path /terrain/*
+	handle @terrain {
+		root * {$MAP_DATA_ROOT:/mapdata}/terrain/tiles/mesh
+		# "route" keeps this order: the version is removed first, then the
+		# headers are decided by whether the file exists. A missing tile must
+		# be an ordinary 404, not a 404 labelled as gzip.
+		route {
+			uri path_regexp ^/terrain/(v-[0-9a-f]{12}/)? /
+			@mesh {
+				path *.terrain
+				file
+			}
+			# The pipeline stores each tile gzip-compressed. It is sent as it
+			# is, declared as gzip; "encode" leaves such responses alone.
+			header @mesh Content-Type application/vnd.quantized-mesh
+			header @mesh Content-Encoding gzip
+			@found file
+			header @found Cache-Control {mapdata_cache}
+			@notGet not method GET HEAD
+			respond @notGet 405
+			file_server
+		}
+	}
+
+	# ---- Relief ----------------------------------------------------------
+	@relief path /tiles/relief/*
+	handle @relief {
+		root * {$MAP_DATA_ROOT:/mapdata}/terrain/tiles/relief
+		route {
+			uri path_regexp ^/tiles/relief/(v-[0-9a-f]{12}/)? /
+			@found file
+			header @found Cache-Control {mapdata_cache}
+			@notGet not method GET HEAD
+			respond @notGet 405
+			file_server
+		}
+	}
+
+	# ---- Streets and Dark --------------------------------------------------
+	# Drawn on demand by the tile service (tileserver-gl behind an nginx cache,
+	# infra/compose/compose.tiles.yaml), which sets the cache headers: tile
+	# addresses carry the data version and are cached for 30 days.
+	@basemap path /tiles/basemap/*
+	handle @basemap {
+		reverse_proxy {$TILES_UPSTREAM:tiles:8080} {
+			header_down -Access-Control-Allow-Origin
+			header_down -Server
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 65s
+			}
+		}
+	}
+
+	# Nothing else lives under /tiles; never fall through to the web app.
+	handle /tiles/* {
+		respond 404
+	}
+}

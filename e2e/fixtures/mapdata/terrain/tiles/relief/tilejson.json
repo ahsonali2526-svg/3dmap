@@ -1,0 +1,21 @@
+{
+ "tilejson": "3.0.0",
+ "name": "pk3d-terrain-relief-fixture",
+ "description": "TEST FIXTURE for the end-to-end tests (e2e/fixtures). A tiny cut-out of the real tiles; not for any other use.",
+ "scheme": "xyz",
+ "format": "webp",
+ "tileSize": 256,
+ "tiles": [
+  "{z}/{x}/{y}.webp"
+ ],
+ "minzoom": 0,
+ "maxzoom": 2,
+ "bounds": [
+  -180,
+  -85.0511,
+  180,
+  85.0511
+ ],
+ "attribution": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. World backdrop: Terrain Tiles (Mapzen/Tilezen: ETOPO1, GMTED2010, SRTM courtesy of NOAA and the U.S. Geological Survey); made with Natural Earth.",
+ "fixture": true
+}

@@ -1,0 +1,245 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mapConfigResponseSchema, type BasemapConfig } from '@pk3d/shared/contracts/map';
+import { createSatelliteService } from '../../providers/satellite/service';
+import type { FetchLike } from '../../providers/satellite/types';
+import { BUILD_COMMANDS, createMapConfigService, type MapConfigServiceOptions } from './service';
+
+const LAYER = {
+  tilejson: '2.1.0',
+  format: 'quantized-mesh-1.0',
+  attribution: 'terrain credit',
+  description: 'Detailed inside the box, coarse outside.',
+  tiles: ['{z}/{x}/{y}.terrain?v={version}'],
+  maxzoom: 13,
+};
+const RELIEF = {
+  format: 'webp',
+  tileSize: 256,
+  minzoom: 0,
+  maxzoom: 11,
+  worldMaxzoom: 6,
+  regionBounds: [60, 23, 79, 39],
+  attribution: 'relief credit',
+};
+const MANIFEST = {
+  version: 'region1-abc',
+  styles: ['streets', 'dark'],
+  tileSize: 256,
+  minzoom: 0,
+  maxzoom: 18,
+  world: { maxzoom: 8 },
+  detail: { bbox: [59.5, 22.5, 79.5, 38.5] },
+  attribution: { text: '© OSM', lowZoomNote: 'Low zooms: Natural Earth' },
+};
+const TILES = 'http://tiles.test';
+
+let dataDir: string;
+
+beforeEach(async () => {
+  dataDir = await mkdtemp(join(tmpdir(), 'pk3d-map-'));
+});
+afterEach(async () => {
+  await rm(dataDir, { recursive: true, force: true });
+});
+
+async function put(relative: string, value: unknown): Promise<void> {
+  const path = join(dataDir, relative);
+  await mkdir(join(path, '..'), { recursive: true });
+  await writeFile(path, typeof value === 'string' ? value : JSON.stringify(value));
+}
+
+/** A tile service: the manifest, and a PNG for the styles in `drawable`. */
+function tileService(drawable: readonly string[], manifest: unknown = MANIFEST) {
+  const calls: string[] = [];
+  const fetchTiles: FetchLike = (input) => {
+    calls.push(input);
+    if (input === `${TILES}/tiles/basemap/manifest.json`) {
+      return Promise.resolve(
+        manifest === null ? new Response('', { status: 404 }) : Response.json(manifest),
+      );
+    }
+    const style = /\/tiles\/basemap\/[^/]+\/([a-z]+)\/0\/0\/0\.png$/.exec(input)?.[1] ?? '';
+    return Promise.resolve(
+      drawable.includes(style)
+        ? new Response('png', { headers: { 'content-type': 'image/png' } })
+        : new Response('', { status: 502 }),
+    );
+  };
+  return { fetchTiles, calls };
+}
+
+function service(extra: Partial<MapConfigServiceOptions> = {}) {
+  return createMapConfigService({
+    dataDir,
+    tilesUrl: TILES,
+    satellite: createSatelliteService({}),
+    fetch: tileService(['streets', 'dark']).fetchTiles,
+    ...extra,
+  });
+}
+
+const byId = (list: BasemapConfig[], id: string) => {
+  const found = list.find((basemap) => basemap.id === id);
+  if (found === undefined) throw new Error(`no basemap ${id}`);
+  return found;
+};
+
+describe('map config: nothing built', () => {
+  it('lists everything as unavailable, with the command that builds it, and still matches the contract', async () => {
+    const problems: string[] = [];
+    const config = await service({
+      tilesUrl: undefined,
+      onProblem: (what) => problems.push(what),
+    }).get();
+    expect(() => mapConfigResponseSchema.parse(config)).not.toThrow();
+    expect(config.terrain).toMatchObject({
+      available: false,
+      buildCommand: BUILD_COMMANDS.terrain,
+    });
+    expect(
+      config.basemaps.map((basemap) => [basemap.id, basemap.available, basemap.reason]),
+    ).toEqual([
+      ['terrain', false, 'not_built'],
+      ['satellite', false, 'missing_key'],
+      ['streets', false, 'not_built'],
+      ['dark', false, 'not_built'],
+    ]);
+    expect(byId(config.basemaps, 'terrain').buildCommand).toBe(BUILD_COMMANDS.terrain);
+    expect(byId(config.basemaps, 'streets').buildCommand).toBe(BUILD_COMMANDS.osm);
+    expect(byId(config.basemaps, 'satellite').buildCommand).toBeUndefined();
+    expect(problems.sort()).toEqual(['basemap', 'relief', 'terrain']);
+  });
+});
+
+describe('map config: everything built', () => {
+  beforeEach(async () => {
+    await put('terrain/tiles/mesh/layer.json', LAYER);
+    await put('terrain/tiles/mesh/geoid.json', { grid: [] });
+    await put('terrain/tiles/relief/tilejson.json', RELIEF);
+  });
+
+  it('describes terrain, relief, streets and dark from what is on disk and what the tile service says', async () => {
+    const config = await service().get();
+    expect(() => mapConfigResponseSchema.parse(config)).not.toThrow();
+
+    expect(config.terrain.available).toBe(true);
+    expect(config.terrain.url).toMatch(/^\/terrain\/v-[0-9a-f]{12}$/);
+    expect(config.terrain.geoidUrl).toBe(`${config.terrain.url}/geoid.json`);
+    expect(config.terrain).toMatchObject({
+      attribution: 'terrain credit',
+      maxZoom: 13,
+      coverageNote: 'Detailed inside the box, coarse outside.',
+    });
+    expect(config.terrain.buildCommand).toBeUndefined();
+
+    const relief = byId(config.basemaps, 'terrain');
+    expect(relief.urlTemplate).toMatch(
+      /^\/tiles\/relief\/v-[0-9a-f]{12}\/\{z\}\/\{x\}\/\{y\}\.webp$/,
+    );
+    expect(relief).toMatchObject({
+      available: true,
+      maxZoom: 11,
+      worldMaxZoom: 6,
+      detailBounds: [60, 23, 79, 39],
+      attribution: 'relief credit',
+    });
+
+    expect(byId(config.basemaps, 'streets')).toEqual({
+      id: 'streets',
+      available: true,
+      urlTemplate: '/tiles/basemap/region1-abc/streets/{z}/{x}/{y}.webp',
+      retinaUrlTemplate: '/tiles/basemap/region1-abc/streets/{z}/{x}/{y}@2x.webp',
+      minZoom: 0,
+      maxZoom: 18,
+      attribution: '© OSM. Low zooms: Natural Earth',
+      tileSize: 256,
+      worldMaxZoom: 8,
+      detailBounds: [59.5, 22.5, 79.5, 38.5],
+    });
+    expect(byId(config.basemaps, 'dark').available).toBe(true);
+  });
+
+  it('gives the terrain a new address when layer.json changes, so old cached tiles are not reused', async () => {
+    const before = (await service().get()).terrain.url;
+    await put('terrain/tiles/mesh/layer.json', { ...LAYER, maxzoom: 12 });
+    const after = (await service().get()).terrain.url;
+    expect(after).not.toBe(before);
+  });
+
+  it('leaves the geoid out when the file is not there', async () => {
+    await rm(join(dataDir, 'terrain/tiles/mesh/geoid.json'));
+    expect((await service().get()).terrain.geoidUrl).toBeUndefined();
+  });
+
+  it.each([
+    ['is not JSON', 'not json'],
+    ['is another kind of tileset', { ...LAYER, format: 'heightmap-1.0' }],
+    ['lacks maxzoom', { format: 'quantized-mesh-1.0', tiles: ['x'] }],
+  ])('reports terrain as not built when layer.json %s', async (_label, content) => {
+    await put('terrain/tiles/mesh/layer.json', content);
+    const config = await service().get();
+    expect(config.terrain.available).toBe(false);
+    // The relief does not depend on the mesh.
+    expect(byId(config.basemaps, 'terrain').available).toBe(true);
+  });
+
+  it('a manifest alone is not enough: a style the renderer cannot draw is not built', async () => {
+    const { fetchTiles } = tileService(['streets']);
+    const config = await service({ fetch: fetchTiles }).get();
+    expect(byId(config.basemaps, 'streets').available).toBe(true);
+    expect(byId(config.basemaps, 'dark')).toMatchObject({ available: false, reason: 'not_built' });
+  });
+
+  it.each([
+    ['is missing (404)', null],
+    ['is malformed', { version: '../../etc', styles: [] }],
+  ])('reports streets and dark as not built when the manifest %s', async (_label, manifest) => {
+    const { fetchTiles } = tileService(['streets', 'dark'], manifest);
+    const config = await service({ fetch: fetchTiles }).get();
+    expect(byId(config.basemaps, 'streets').reason).toBe('not_built');
+    expect(byId(config.basemaps, 'dark').reason).toBe('not_built');
+    expect(() => mapConfigResponseSchema.parse(config)).not.toThrow();
+  });
+
+  it('reports streets and dark as not built when the tile service is unreachable', async () => {
+    const config = await service({ fetch: () => Promise.reject(new Error('ECONNREFUSED')) }).get();
+    expect(byId(config.basemaps, 'streets').available).toBe(false);
+    expect(config.terrain.available).toBe(true);
+  });
+
+  it('lists satellite as available, through our own proxy path, when a key is set', async () => {
+    const satellite = createSatelliteService({
+      SATELLITE_PROVIDER: 'esri',
+      SATELLITE_API_KEY: 'k',
+    });
+    const entry = byId((await service({ satellite }).get()).basemaps, 'satellite');
+    expect(entry).toMatchObject({
+      available: true,
+      urlTemplate: '/api/imagery/satellite/{z}/{x}/{y}',
+      maxZoom: 19,
+    });
+    expect(entry.attribution).toContain('Esri');
+    expect(JSON.stringify(entry)).not.toContain('"k"');
+  });
+
+  it('reuses one answer for the cache time, computes once for simultaneous callers, then looks again', async () => {
+    let clock = 0;
+    const { fetchTiles, calls } = tileService(['streets', 'dark']);
+    const cached = service({ fetch: fetchTiles, ttlMs: 15_000, now: () => clock });
+    const [first, second] = await Promise.all([cached.get(), cached.get()]);
+    expect(second).toBe(first);
+    expect(calls).toHaveLength(3);
+
+    clock = 14_999;
+    await rm(join(dataDir, 'terrain/tiles/mesh/layer.json'));
+    expect((await cached.get()).terrain.available).toBe(true);
+    expect(calls).toHaveLength(3);
+
+    clock = 15_000;
+    expect((await cached.get()).terrain.available).toBe(false);
+    expect(calls).toHaveLength(6);
+  });
+});

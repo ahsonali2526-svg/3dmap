@@ -1,0 +1,184 @@
+import type { SatelliteProvider } from '@pk3d/shared';
+import type { FetchLike, SatelliteAdapter, TileCoordinates } from './types';
+
+const HOUR = 3_600;
+const DAY = 86_400;
+
+/**
+ * Caching position shared by Esri, Mapbox and MapTiler. Their terms on
+ * proxying and caching could not be read when this was written
+ * (docs/research/06, section 6), so the proxy is a pass-through: nothing is
+ * stored on the server, and a browser keeps a tile for as long as the
+ * provider's own header allows, at most one day.
+ */
+const CONSERVATIVE_CACHE = { defaultMaxAgeSeconds: 0, maxAgeCapSeconds: DAY } as const;
+
+export interface AdapterOptions {
+  key: string;
+  /** Replaces the provider's host (tests point this at a local server). No trailing slash. */
+  endpoint?: string;
+  fetch?: FetchLike;
+  now?: () => number;
+}
+
+/**
+ * Esri World Imagery through ArcGIS Location Platform ("basemap tiles",
+ * billed per tile). Classic ArcGIS tile path: level / ROW / COLUMN, so y
+ * comes before x.
+ */
+export function esriAdapter(options: AdapterOptions): SatelliteAdapter {
+  const endpoint = options.endpoint ?? 'https://ibasemaps-api.arcgis.com';
+  return {
+    id: 'esri',
+    attribution:
+      'Powered by Esri. Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+    maxZoom: 19,
+    tileSize: 256,
+    cache: CONSERVATIVE_CACHE,
+    verification:
+      'Request shape from docs/research/06 (host ibasemaps-api.arcgis.com marked unverified there). Not run against the live service.',
+    buildRequest: ({ z, x, y }: TileCoordinates) =>
+      Promise.resolve({
+        url: `${endpoint}/arcgis/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}?token=${encodeURIComponent(options.key)}`,
+      }),
+  };
+}
+
+/** Mapbox Satellite through the Raster Tiles API (always JPEG). */
+export function mapboxAdapter(options: AdapterOptions): SatelliteAdapter {
+  const endpoint = options.endpoint ?? 'https://api.mapbox.com';
+  return {
+    id: 'mapbox',
+    attribution: '© Mapbox © Maxar',
+    maxZoom: 19,
+    tileSize: 256,
+    // Research found Mapbox's default of 12 hours in the browser.
+    cache: { defaultMaxAgeSeconds: 0, maxAgeCapSeconds: 12 * HOUR },
+    verification:
+      'Request shape from docs/research/06 (tileset id mapbox.satellite marked unverified there). Not run against the live service. An older Mapbox licence text forbids redistributing tiles "by proxying": confirm the current terms before enabling.',
+    buildRequest: ({ z, x, y }: TileCoordinates) =>
+      Promise.resolve({
+        url: `${endpoint}/v4/mapbox.satellite/${z}/${x}/${y}.jpg90?access_token=${encodeURIComponent(options.key)}`,
+      }),
+  };
+}
+
+/** MapTiler Satellite (tileset `satellite-v2`, JPEG). */
+export function maptilerAdapter(options: AdapterOptions): SatelliteAdapter {
+  const endpoint = options.endpoint ?? 'https://api.maptiler.com';
+  return {
+    id: 'maptiler',
+    attribution: '© MapTiler © OpenStreetMap contributors',
+    maxZoom: 20,
+    tileSize: 256,
+    cache: CONSERVATIVE_CACHE,
+    verification:
+      'Request shape from docs/research/06. Not run against the live service. The free MapTiler plan is for non-commercial use only.',
+    buildRequest: ({ z, x, y }: TileCoordinates) =>
+      Promise.resolve({
+        url: `${endpoint}/tiles/satellite-v2/${z}/${x}/${y}.jpg?key=${encodeURIComponent(options.key)}`,
+      }),
+  };
+}
+
+/** A session token is refreshed this long before Google says it expires. */
+const GOOGLE_SESSION_MARGIN_MS = 5 * 60_000;
+/** Used when the response does not carry a usable expiry. */
+const GOOGLE_SESSION_FALLBACK_MS = 60 * 60_000;
+
+interface GoogleSession {
+  token: string;
+  /** Epoch milliseconds after which a new token is requested. */
+  refreshAt: number;
+}
+
+/**
+ * Google Map Tiles API, 2D satellite tiles. Every tile request needs a
+ * session token from `createSession`; one token is shared by all visitors,
+ * kept in memory only, and renewed shortly before it expires. Token requests
+ * are not billed; tiles are.
+ *
+ * Google's policies forbid storing tiles and require its `Cache-Control`
+ * headers to be honoured, so there is no cap and no default here: the browser
+ * gets exactly what Google's header grants (always marked `private`).
+ */
+export function googleAdapter(options: AdapterOptions): SatelliteAdapter {
+  const endpoint = options.endpoint ?? 'https://tile.googleapis.com';
+  const doFetch: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
+  const now = options.now ?? Date.now;
+  let session: GoogleSession | null = null;
+  let pending: Promise<GoogleSession> | null = null;
+
+  async function createSession(signal: AbortSignal): Promise<GoogleSession> {
+    const response = await doFetch(
+      `${endpoint}/v1/createSession?key=${encodeURIComponent(options.key)}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mapType: 'satellite', language: 'en-US', region: 'PK' }),
+        signal,
+      },
+    );
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Google createSession answered ${response.status}`);
+    }
+    const body: unknown = await response.json();
+    const record =
+      typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+    const token = record['session'];
+    if (typeof token !== 'string' || token === '') {
+      throw new Error('Google createSession returned no session token');
+    }
+    // "expiry" is seconds since the epoch, sent as a string.
+    const expirySeconds = Number(record['expiry']);
+    const expiresAt =
+      Number.isFinite(expirySeconds) && expirySeconds * 1000 > now()
+        ? expirySeconds * 1000
+        : now() + GOOGLE_SESSION_FALLBACK_MS;
+    return { token, refreshAt: Math.max(now(), expiresAt - GOOGLE_SESSION_MARGIN_MS) };
+  }
+
+  async function currentSession(signal: AbortSignal): Promise<GoogleSession> {
+    if (session !== null && now() < session.refreshAt) return session;
+    // One createSession call at a time, however many tiles are waiting.
+    pending ??= createSession(signal)
+      .then((created) => {
+        session = created;
+        return created;
+      })
+      .finally(() => {
+        pending = null;
+      });
+    return pending;
+  }
+
+  return {
+    id: 'google',
+    attribution: 'Imagery © Google',
+    maxZoom: 20,
+    tileSize: 256,
+    cache: { defaultMaxAgeSeconds: 0, maxAgeCapSeconds: 365 * DAY },
+    verification:
+      'Request shape from docs/research/03 section A7 (createSession body fields marked unverified there). Not run against the live service. Google also requires its logo and the per-view data credits from its viewport endpoint, which are NOT implemented: only the fixed text "Imagery © Google" is shown.',
+    buildRequest: async ({ z, x, y }: TileCoordinates, signal: AbortSignal) => {
+      const { token } = await currentSession(signal);
+      return {
+        url: `${endpoint}/v1/2dtiles/${z}/${x}/${y}?session=${encodeURIComponent(token)}&key=${encodeURIComponent(options.key)}`,
+      };
+    },
+    // An expired or unknown session: forget it and ask for a new one, once.
+    shouldRetry: (status) => {
+      if (status !== 400 && status !== 401) return false;
+      session = null;
+      return true;
+    },
+  };
+}
+
+export const SATELLITE_ADAPTERS = {
+  esri: esriAdapter,
+  mapbox: mapboxAdapter,
+  maptiler: maptilerAdapter,
+  google: googleAdapter,
+} as const satisfies Record<SatelliteProvider, (options: AdapterOptions) => SatelliteAdapter>;

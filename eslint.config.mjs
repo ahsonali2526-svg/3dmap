@@ -81,6 +81,16 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser } },
   },
 
+  // The map engine. CesiumJS's typings declare interchangeable classes
+  // (terrain providers, imagery providers, lights) as unrelated to the base
+  // class their properties are typed with, so assigning one is always
+  // reported as "not created by its constructor". The assignments are the
+  // documented way to use the library; TypeScript still checks their shape.
+  {
+    files: ['apps/web/src/engine/**/*.ts'],
+    rules: { '@typescript-eslint/no-unsafe-class-instance-assignment': 'off' },
+  },
+
   // Plain JS config files are not part of a TS project.
   {
     files: ['**/*.{js,mjs,cjs}'],

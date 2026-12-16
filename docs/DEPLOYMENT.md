@@ -2,17 +2,20 @@
 
 How to run Pakistan 3D Map on one cloud server with Docker Compose.
 
-**Scope: Phase 0.** This covers the stack that exists today: Caddy (TLS, the
-web app, reverse proxy), the API, the worker, PostgreSQL + PostGIS and Valkey.
-It grows with later phases (tile server, search, routing, object storage,
-terrain and 3D Tiles volumes); server sizing is settled in Phase 9. Sections
-that will change are marked "later phases".
+**Scope: Phase 1.** This covers the stack that exists today: Caddy (TLS, the
+web app, the map data, reverse proxy), the API, the worker, PostgreSQL +
+PostGIS, Valkey, and the tile renderer with its cache. It grows with later
+phases (search, routing, object storage, 3D Tiles volumes); final server
+sizing is settled in Phase 9. Sections that will change are marked "later
+phases".
 
 ## 1. What runs
 
 ```
 internet ─► web (Caddy :80/:443) ─► api ─► postgres
-                                   worker ─┘└► valkey
+             │  │                  worker ─┘└► valkey
+             │  └─ /terrain, /tiles/relief: files from the map data directory
+             └──► tiles (nginx cache) ─► tiles-render (tileserver-gl)
             migrate (one-shot, before api and worker)
 ```
 
@@ -24,10 +27,14 @@ internet ─► web (Caddy :80/:443) ─► api ─► postgres
 | `migrate` | the `api` image | Applies pending migrations as the database owner, sets the application role's password, then exits; `api` and `worker` wait for it |
 | `postgres` | `infra/docker/postgres.Dockerfile` (`postgis/postgis:18-3.7`) | Data in the `pgdata` volume |
 | `valkey` | `valkey/valkey:9.2-alpine` | Rate-limit counters, pub/sub and job queues; password required; data in `valkey-data` |
+| `tiles-render` | `maptiler/tileserver-gl` 5.7.0 (pinned by digest) | Draws Streets and Dark raster tiles from the vector tiles in the map data directory. Waits, healthy, when they are not built |
+| `tiles` | `nginx` 1.30 (pinned by digest) | Keeps every drawn tile in the `tiles-cache` volume; the only thing Caddy and the API ask for basemap tiles |
 
 Networks and credentials:
 
-- Three Docker networks. `edge` joins Caddy and the API. `data` joins
+- Four Docker networks. `tiles` joins Caddy and the API with the tile cache
+  and renderer; it is internal (no route out: the renderer needs no network).
+  `edge` joins Caddy and the API. `data` joins
   PostgreSQL and Valkey with the API, the worker and the migrate/seed jobs; it
   is an internal network (no route in or out, no published ports) and Caddy is
   not on it. `egress` gives the worker a way out to providers.
@@ -44,10 +51,14 @@ Linux capabilities.
 
 ## 2. Server
 
-- A 64-bit Linux server with a public IPv4 address. For Phase 0, 2 vCPU, 4 GB
-  RAM and 20 GB of disk are ample (the idle stack uses well under 1 GB). This
-  will rise sharply when map data arrives; do not size a long-term server from
-  this figure.
+- A 64-bit Linux server with a public IPv4 address. Disk is what the map
+  needs most; see "Map data" below for measured figures (about 10 GB of tiles
+  to serve, 20 GB more for the tile cache at its default limit, and the images).
+  CPU and memory: the stack was developed and tested on 4 vCPU and 15 GB RAM,
+  where the renderer draws an uncached tile in about 50 ms (median; 0.5 s at
+  the 95th percentile) and serves a cached one in about 1 ms. No load test has
+  been run, so treat 4 vCPU / 8 GB as a starting point, not a measured
+  capacity; server sizing is settled in Phase 9.
 - Docker Engine with the Compose plugin, recent enough to support `include`
   in Compose files (developed and tested with Compose v5.7).
 - Firewall: allow inbound TCP 80 and 443 and UDP 443 (HTTP/3), plus SSH from
@@ -93,7 +104,9 @@ Set these in `.env`:
 | `VALKEY_PASSWORD` | password of Valkey. Same rules, a different value |
 | `BETTER_AUTH_SECRET` | `openssl rand -base64 32`. Changing it later signs everyone out |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | the first administrator (password: 12 characters or more). Used only by the seed command |
-| Provider keys | optional; see the keys table in the README |
+| Provider keys | optional; see the keys table in the README. `SATELLITE_PROVIDER` + `SATELLITE_API_KEY` switch the Satellite basemap on (billed per tile) |
+| `PK3D_DATA_DIR` | optional; absolute path of the map data directory (section 6). Default: `data/` in the checkout |
+| `TILES_CACHE_MAX_SIZE` | optional; disk for drawn basemap tiles, default `20g` |
 | `SENTRY_DSN`, `VITE_SENTRY_DSN` | optional error reporting. If `VITE_SENTRY_DSN` is set, also put its origin in `CSP_CONNECT_SRC` and rebuild the `web` image |
 
 All three passwords are empty in `.env.example` and the stack does not start
@@ -127,7 +140,8 @@ docker compose -f compose.prod.yaml up -d --wait
 docker compose -f compose.prod.yaml run --rm seed
 ```
 
-- `build` builds the four images from this checkout.
+- `build` builds the four images from this checkout (the tile renderer and its
+  cache are published images, pulled on first start).
 - `up -d --wait` starts everything in order and returns once every service is
   healthy. The `migrate` job runs first: it applies the migrations and gives
   the application role its password. If it fails, `api` and `worker` do not
@@ -157,7 +171,99 @@ Leave `SITE_ADDRESS` at `http://`, set `PUBLIC_URL=http://localhost:8080` and
 session cookie on `localhost`; on any other plain-HTTP host name sign-in will
 not work, by design.
 
-## 6. Day to day
+## 6. Map data
+
+The map's tiles are not in the images and not in the database: they are files
+in one directory on the server, the **map data directory**, which the stack
+mounts read-only. By default it is `data/` in the checkout; set `PK3D_DATA_DIR`
+in `.env` to an absolute path to keep it elsewhere (a separate disk, say).
+
+The stack starts without it. Until the data is built the globe is drawn smooth
+and without a picture, and the map tells the signed-in user what is "not built
+on this server yet" with the command to run. Nothing is substituted.
+
+### Building
+
+On the server (or on another machine, then copy the directory), from the
+repository root:
+
+```sh
+bash pipeline/terrain/run_all.sh    # terrain mesh + the Terrain basemap
+bash pipeline/osm/build.sh          # Streets and Dark
+```
+
+Both can be interrupted and run again; finished steps are skipped. Each writes
+its sources to `SOURCES.md`. See `pipeline/terrain/README.md` and
+`pipeline/osm/README.md` for requirements and options. If `PK3D_DATA_DIR` is
+not `data/`, build there or move the result: the stack expects
+`<dir>/terrain/tiles/mesh`, `<dir>/terrain/tiles/relief` and `<dir>/tiles`.
+
+No restart is needed afterwards. The API looks again every 15 seconds, the
+renderer starts by itself when its files appear, and Caddy reads the files on
+each request. After **re**building, tiles get new addresses (a version in the
+path), so browsers and the tile cache do not serve old ones; restart the
+renderer so it reopens the new files:
+`docker compose -f compose.prod.yaml restart tiles-render`.
+If the map data directory itself is deleted and re-created, restart `web`,
+`api`, `tiles` and `tiles-render`: a bind mount follows the directory it was
+given, not the path.
+
+### Disk (measured on the build of 2026-12-15)
+
+| Path under the map data directory | Contents | Size | Needed to serve? |
+| --- | --- | --- | --- |
+| `terrain/tiles/mesh` | Terrain, quantized-mesh, levels 0-13, 721,578 files | 8.4 GB | yes |
+| `terrain/tiles/relief` | Terrain basemap, WebP, zoom 0-11, 25,749 files | 194 MB | yes |
+| `tiles` | OSM vector tiles (1.17 GB), fonts (13 MB), sprites, manifest | 1.2 GB | yes |
+| `terrain/src` | Downloaded source rasters (291 GLO-30 tiles and others) | 12 GB | no; keep it to rebuild without downloading again |
+| `terrain/work`, `terrain/.venv` | Intermediate files, Python environment | 1.2 GB | no |
+| `osm` | Regional OSM extract, tools | 3.4 GB | no |
+
+So: **about 9.8 GB to serve**, 26.4 GB with everything kept. Add:
+
+- the `tiles-cache` volume: drawn Streets and Dark tiles, up to
+  `TILES_CACHE_MAX_SIZE` (default `20g`; least recently used tiles are dropped
+  beyond that, and anything unused for 180 days). It only fills as people look
+  at places. It can be deleted at any time; tiles are drawn again on demand;
+- the Docker images: about 4.5 GB in all (the renderer image alone is 1.3 GB);
+- the database, which is small in this phase.
+
+A 60 GB disk holds a serving copy with the default cache limit and room for
+the build's working files; 40 GB is enough if the data is built elsewhere and
+only the three serving directories are copied over. The mesh is 720,000 small
+files: copy it with `rsync -a` or as a tar stream, not file by file over SFTP,
+and expect it to use many inodes.
+
+### How it is served
+
+| Path | From | Cache-Control |
+| --- | --- | --- |
+| `/terrain/v-<hash>/...` | Caddy, `terrain/tiles/mesh`. Tiles are stored gzip-compressed and sent with `Content-Encoding: gzip`, `Content-Type: application/vnd.quantized-mesh` | `public, max-age=31536000, immutable` |
+| `/tiles/relief/v-<hash>/...` | Caddy, `terrain/tiles/relief` | same |
+| `/terrain/...`, `/tiles/relief/...` without a version | the same files | `public, max-age=300` |
+| `/tiles/basemap/{version}/{style}/{z}/{x}/{y}[@2x].png` | `tiles` (cache) in front of `tiles-render` | `public, max-age=2592000, immutable` |
+
+The API puts the version (a hash of the tileset's description file) into the
+addresses it gives the app, so a rebuilt tileset is fetched afresh while
+unchanged tiles stay cached for a year. A tile that does not exist is a plain
+`404`; the app only asks for tiles the tileset says it has.
+
+These paths need no sign-in and send no CORS headers: the tiles are derived
+from open data and may be cached by browsers and by a CDN in front of the
+server, but cannot be drawn into another site's WebGL map. `/api` stays
+private. If the deployment must not be visible at all without an account, put
+it behind a VPN or an authenticating proxy; a cookie check on tile requests is
+deliberately not built in.
+
+Known gap: any text is accepted as `{version}` in a basemap tile address and
+becomes part of the cache key, so someone could fill the tile cache up to its
+size limit with junk versions. The limit bounds the damage; the renderer's CPU
+is the cost. Rate limiting for `/tiles/basemap` is not configured yet.
+
+Satellite imagery is different: it is not on disk at all. See "Satellite
+imagery" in the README for providers, cost and caching.
+
+## 7. Day to day
 
 ```sh
 docker compose -f compose.prod.yaml logs -f api worker   # follow logs (JSON lines)
@@ -170,9 +276,11 @@ docker compose -f compose.prod.yaml down                  # stop; volumes (data)
 Container logs are capped at 5 files of 20 MB per service. Health checks:
 `api` answers `/api/health`; `worker` is healthy while its heartbeat job keeps
 completing; `web` has an internal probe; `postgres` and `valkey` use their own
-tools.
+tools; `tiles` answers a probe; `tiles-render` is healthy when it draws, and
+also while it waits for map data that has not been built (the API, not the
+health check, reports whether Streets and Dark can be shown).
 
-## 7. Backups
+## 8. Backups
 
 What holds state, and what losing it costs:
 
@@ -180,7 +288,9 @@ What holds state, and what losing it costs:
 | --- | --- | --- |
 | `pk3d_pgdata` | Everything: accounts, sessions, the audit log | Unrecoverable without a backup |
 | `pk3d_caddy-data` | TLS certificates, ACME account | Re-issued automatically (rate limits apply) |
-| `pk3d_valkey-data` | Job schedules and cache | Rebuilt on start; in Phase 0 nothing of value |
+| `pk3d_valkey-data` | Job schedules and cache | Rebuilt on start; nothing of value yet |
+| `pk3d_tiles-cache` | Drawn Streets and Dark tiles | Drawn again on demand; no backup needed |
+| the map data directory | Terrain, relief and OSM tiles | Rebuilt by the pipelines, which read about 108 GB over the network (the 96 GB OSM planet file and 12 GB of elevation rasters); keep a copy of the three serving directories if a rebuild would hurt |
 | `.env` | Secrets and keys | Store a copy in a password manager, not next to the backups |
 
 Back up the database with a logical dump (consistent, and restorable into a
@@ -214,14 +324,13 @@ with the dumped ones.
 
 The audit log is append-only for the application (no privilege) and by
 database trigger for everyone else; `pg_restore` creates the triggers after
-loading the data, so the restore is not blocked. Later phases add large, reproducible data (terrain,
-tiles) that is rebuilt by the pipeline rather than backed up, and uploads in
-object storage that do need backing up.
+loading the data, so the restore is not blocked. Later phases add uploads in
+object storage, which will need backing up.
 
-## 8. Upgrades
+## 9. Upgrades
 
 ```sh
-# 1. Back up the database (section 7).
+# 1. Back up the database (section 8).
 git pull
 docker compose -f compose.prod.yaml build
 docker compose -f compose.prod.yaml up -d --wait
@@ -231,7 +340,7 @@ docker compose -f compose.prod.yaml up -d --wait
 `api` and `worker`, so the schema always matches the code. Migrations run in
 one transaction: if one fails, the database is left as it was and the new
 containers do not start. There is a short interruption while containers are
-replaced; zero-downtime rollout is not part of Phase 0.
+replaced; zero-downtime rollout is not built yet.
 
 Rolling back: check out the previous version, build, and `up -d --wait`. This
 works only if the newer version's migrations did not change the schema in a
@@ -246,15 +355,15 @@ image tag: dump with the old version, start the new one on a fresh volume, and
 restore. Minor image updates (`docker compose -f compose.prod.yaml build
 --pull`) are safe.
 
-## 9. Later phases
+## 10. Later phases
 
 Not present yet, listed so nobody plans around a wrong picture:
 
-- martin (vector tiles), photon (search), valhalla (routing), nodeodm
-  (photogrammetry), the collaboration server and optional GlitchTip, each as a
-  Compose service added in the phase that first needs it.
-- Static volumes for terrain and 3D Tiles served by Caddy under `/terrain` and
-  `/3dtiles`, and the pipeline that builds them.
+- photon (search), valhalla (routing), nodeodm (photogrammetry), the
+  collaboration server and optional GlitchTip, each as a Compose service added
+  in the phase that first needs it; possibly martin for data-layer vector tiles.
+- A static volume for 3D Tiles served by Caddy under `/3dtiles`, and the
+  pipeline that builds it.
 - Object storage for uploads and captures.
 - A separate Valkey instance for the job queues, once feed caching makes
   eviction desirable on the cache instance.

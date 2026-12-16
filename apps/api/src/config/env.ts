@@ -1,7 +1,11 @@
+import { existsSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import {
   apiEnvSchema,
   integer,
+  optionalString,
+  optionalUrlWithProtocol,
   parseEnv,
   queueUrl,
   rejectPlaceholderSecrets,
@@ -50,6 +54,22 @@ export const apiServerEnvSchema = z
      * changing a password. A successful attempt resets the count.
      */
     AUTH_ATTEMPTS_PER_ACCOUNT: integer({ min: 1, max: 1_000, fallback: 10 }),
+    /**
+     * Directory that holds the built map data (`terrain/`, `tiles/`). The API
+     * only reads small description files there to report what is built; the
+     * tiles themselves are served by Caddy. Relative paths are taken from the
+     * repository root. Default: `data` in the repository.
+     */
+    MAP_DATA_DIR: optionalString(),
+    /**
+     * Base URL of the raster tile service (Streets and Dark), as the API
+     * reaches it. Default: http://127.0.0.1:8090 outside production (the
+     * development Compose file publishes it there); none in production, where
+     * the Compose file sets it.
+     */
+    TILES_URL: optionalUrlWithProtocol(['http', 'https']),
+    /** Satellite imagery tiles per minute per signed-in user. */
+    IMAGERY_RATE_LIMIT_PER_MINUTE: integer({ min: 1, max: 100_000, fallback: 1_200 }),
   })
   .superRefine(rejectPlaceholderSecrets)
   .superRefine((env, ctx) => {
@@ -73,18 +93,44 @@ export interface AppConfig {
   allowedOrigins: readonly string[];
   /** Valkey instance BullMQ uses (may equal `env.VALKEY_URL`). */
   queueUrl: string;
+  /** Absolute path of the map data directory (it may not exist: nothing built yet). */
+  mapDataDir: string;
+  /** Base URL of the raster tile service, when there is one. */
+  tilesUrl: string | undefined;
 }
+
+/** The nearest directory at or above `from` that holds `pnpm-workspace.yaml`; `from` itself when none does. */
+function repositoryRoot(from: string): string {
+  let directory = resolve(from);
+  for (;;) {
+    if (existsSync(join(directory, 'pnpm-workspace.yaml'))) return directory;
+    const parent = dirname(directory);
+    if (parent === directory) return resolve(from);
+    directory = parent;
+  }
+}
+
+/** Where the map data is: `MAP_DATA_DIR`, or `data/` in the repository. */
+export function resolveMapDataDir(configured: string | undefined, cwd: string): string {
+  if (configured !== undefined && isAbsolute(configured)) return resolve(configured);
+  return resolve(repositoryRoot(cwd), configured ?? 'data');
+}
+
+const DEV_TILES_URL = 'http://127.0.0.1:8090';
 
 /**
  * Validate the environment once, at start-up. Throws `EnvValidationError`
  * (listing every problem by variable name, never a value) when it is unusable.
  */
-export function loadConfig(source: EnvSource): AppConfig {
+export function loadConfig(source: EnvSource, cwd: string = process.cwd()): AppConfig {
   const env = parseEnv(apiServerEnvSchema, source);
   return {
     env,
     isProduction: env.NODE_ENV === 'production',
     allowedOrigins: [...new Set([env.PUBLIC_URL, ...env.TRUSTED_ORIGINS])],
     queueUrl: queueUrl(env),
+    mapDataDir: resolveMapDataDir(env.MAP_DATA_DIR, cwd),
+    // Tests get no default either: they say which tile service to use, or none.
+    tilesUrl: env.TILES_URL ?? (env.NODE_ENV === 'development' ? DEV_TILES_URL : undefined),
   };
 }

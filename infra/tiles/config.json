@@ -1,0 +1,41 @@
+{
+  "options": {
+    "paths": {
+      "root": "/data",
+      "fonts": "fonts",
+      "sprites": "sprites",
+      "styles": "/config/styles",
+      "pmtiles": ""
+    },
+    "serveAllFonts": true,
+    "serveStaticMaps": false,
+    "maxScaleFactor": 2,
+    "maxSize": 2048,
+    "tileMargin": 64,
+    "sparse": false,
+    "minRendererPoolSizes": [2, 2],
+    "maxRendererPoolSizes": [4, 4],
+    "formatOptions": {
+      "png": { "compressionLevel": 6 },
+      "webp": { "quality": 90 }
+    }
+  },
+  "styles": {
+    "streets": {
+      "style": "streets.json",
+      "serve_rendered": true,
+      "serve_data": false,
+      "tilejson": { "format": "png" }
+    },
+    "dark": {
+      "style": "dark.json",
+      "serve_rendered": true,
+      "serve_data": false,
+      "tilejson": { "format": "png" }
+    }
+  },
+  "data": {
+    "pk-osm-world": { "pmtiles": "pk-osm-world.pmtiles" },
+    "pk-osm-detail": { "pmtiles": "pk-osm-detail.pmtiles" }
+  }
+}

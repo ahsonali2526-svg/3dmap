@@ -99,12 +99,10 @@ describe('route guards', () => {
     expect(router.state.location.search).toBe('?next=%2Fsettings%2Fkeys');
   });
 
-  it('shows the shell with the Phase 1 notice at / and a 404 for unknown paths', async () => {
+  it('shows the shell with the map page at / and a 404 for unknown paths', async () => {
     stubApi('viewer');
     const { router } = renderApp(null, { routes, path: '/' });
-    expect(
-      await screen.findByRole('heading', { name: '3D map arrives in Phase 1' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Map' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Account menu/ })).toBeInTheDocument();
 
     await router.navigate('/no-such-page');

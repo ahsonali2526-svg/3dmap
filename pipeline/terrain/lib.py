@@ -1,0 +1,113 @@
+"""Resumable downloads with verification, and the SOURCES.md writer."""
+
+from __future__ import annotations
+
+import datetime as dt
+import fcntl
+import hashlib
+import os
+import ssl
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from config import REPO
+
+SOURCES_MD = REPO / "SOURCES.md"
+_UA = "pk3d-terrain-pipeline/1.0"
+
+
+def _ctx() -> ssl.SSLContext:
+    return ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None)
+
+
+def md5_file(path: Path) -> str:
+    h = hashlib.md5()  # noqa: S324 - S3 ETag comparison, not security
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+class NotFound(Exception):
+    pass
+
+
+def download(url: str, dest: Path, *, retries: int = 5, verify_md5_etag: bool = True) -> dict:
+    """Download url to dest unless a verified copy exists. Returns {size, etag, md5?, fetched}.
+
+    Verification: byte size must equal Content-Length; when the ETag is a plain MD5 (S3
+    single-part upload) the MD5 of the file must match it. A partial file is never left
+    under the final name (download goes to dest + '.part', then an atomic rename).
+    """
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    meta_path = dest.with_name(dest.name + ".meta")
+    if dest.exists() and meta_path.exists():
+        size, etag = meta_path.read_text().split()
+        if dest.stat().st_size == int(size):
+            return {"size": int(size), "etag": etag, "fetched": False}
+    last: Exception | None = None
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": _UA})
+            part = dest.with_name(dest.name + ".part")
+            with urllib.request.urlopen(req, timeout=120, context=_ctx()) as r:
+                length = r.headers.get("Content-Length")
+                etag = (r.headers.get("ETag") or "-").strip('"')
+                with open(part, "wb") as f:
+                    while chunk := r.read(1 << 20):
+                        f.write(chunk)
+            size = part.stat().st_size
+            if length is not None and size != int(length):
+                raise OSError(f"short read {size} != {length}")
+            is_md5 = len(etag) == 32 and all(c in "0123456789abcdef" for c in etag)
+            if verify_md5_etag and is_md5 and md5_file(part) != etag:
+                raise OSError("MD5 does not match ETag")
+            part.replace(dest)
+            meta_path.write_text(f"{size} {etag}\n")
+            return {"size": size, "etag": etag, "fetched": True}
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 404):
+                raise NotFound(url) from e
+            last = e
+        except Exception as e:  # noqa: BLE001 - retried
+            last = e
+        time.sleep(2 * (attempt + 1))
+    raise RuntimeError(f"download failed: {url}: {last}")
+
+
+def append_source(
+    *, source: str, used_for: str, url: str, licence: str, checksum: str, date: str | None = None
+) -> bool:
+    """Append one row to the table in SOURCES.md (idempotent for the same source+date+checksum)."""
+    date = date or dt.date.today().isoformat()
+    row = f"| {source} | {used_for} | {url} | {licence} | {date} | `{checksum}` |"
+    with open("/tmp/pk3d-sources.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        lines = SOURCES_MD.read_text().splitlines()
+        key = (source, date, f"`{checksum}`")
+        for ln in lines:
+            cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+            if len(cells) >= 6 and (cells[0], cells[4], cells[5]) == key:
+                return False
+        start = next(i for i, ln in enumerate(lines) if ln.strip() == "## Table")
+        last = max(i for i in range(start, len(lines)) if lines[i].startswith("|") and all(
+            lines[j].startswith("|") or not lines[j].strip() for j in range(start + 1, i)))
+        lines.insert(last + 1, row)
+        tmp = SOURCES_MD.with_suffix(".md.tmp")
+        tmp.write_text("\n".join(lines) + "\n")
+        tmp.replace(SOURCES_MD)
+    return True

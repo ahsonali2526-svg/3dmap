@@ -1,0 +1,52 @@
+import type { SatelliteProvider } from '@pk3d/shared';
+
+/** One XYZ tile (Web Mercator, y counted from the top). */
+export interface TileCoordinates {
+  z: number;
+  x: number;
+  y: number;
+}
+
+/** How long a browser may keep a tile, decided per provider (see `cache-control.ts`). */
+export interface BrowserCachePolicy {
+  /** Used when the provider's response says nothing about caching. 0 = revalidate every time. */
+  defaultMaxAgeSeconds: number;
+  /** Upper bound on what the provider's own `max-age` is allowed to grant. */
+  maxAgeCapSeconds: number;
+}
+
+export interface UpstreamRequest {
+  /** Full URL, key included. Never logged and never sent to a browser. */
+  url: string;
+  headers?: Record<string, string>;
+}
+
+/**
+ * One satellite imagery provider. An adapter only knows how to build the
+ * request for a tile; fetching, time limits, streaming and headers are the
+ * proxy's job (`service.ts`).
+ *
+ * `verification` is deliberately part of the type: no adapter has been run
+ * against its real service (this project has had no provider key), and the
+ * documentation and the keys page say so.
+ */
+export interface SatelliteAdapter {
+  id: SatelliteProvider;
+  /** Legal credit, shown verbatim next to the map. */
+  attribution: string;
+  /** Deepest level the proxy will ask this provider for. */
+  maxZoom: number;
+  tileSize: 256 | 512;
+  cache: BrowserCachePolicy;
+  /** Where the request shape comes from, and that it is untested against the live service. */
+  verification: string;
+  buildRequest: (tile: TileCoordinates, signal: AbortSignal) => Promise<UpstreamRequest>;
+  /**
+   * Called when the provider answered with an error status. Returning `true`
+   * asks the proxy to build the request again and retry once (used by Google,
+   * whose session token can expire early).
+   */
+  shouldRetry?: (status: number) => boolean;
+}
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;

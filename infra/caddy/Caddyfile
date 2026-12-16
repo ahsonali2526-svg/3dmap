@@ -2,6 +2,9 @@
 #
 #   /api, /api/*  -> api:3000 (REST)
 #   /ws           -> api:3000 (WebSocket)
+#   /terrain/*    -> terrain tiles from the map data volume   (mapdata.caddy)
+#   /tiles/*      -> relief tiles from the volume; Streets and Dark from the
+#                    tile service                              (mapdata.caddy)
 #   everything else: the built web app in /srv, with single-page-app fallback
 #
 # Environment (all optional; defaults suit a plain-HTTP local run):
@@ -12,9 +15,11 @@
 #   API_UPSTREAM   Address of the API (default "api:3000").
 #   CSP_CONNECT_SRC  Extra origins the browser may connect to, space-separated
 #                  (for example the host of VITE_SENTRY_DSN). Default: none.
+#   MAP_DATA_ROOT  Where the map data volume is mounted (default "/mapdata").
+#   TILES_UPSTREAM Address of the raster tile service (default "tiles:8080").
 #
-# Later phases add routes here: /tiles (martin), /terrain and /3dtiles (static
-# volumes), /collab (Hocuspocus). See docs/ARCHITECTURE.md section 1.
+# Later phases add routes here: /3dtiles (static volume), /collab (Hocuspocus).
+# See docs/ARCHITECTURE.md section 1.
 {
 	# No admin API: configuration changes ship as a new image.
 	admin off
@@ -31,6 +36,8 @@
 	# of Caddy, add a "servers { trusted_proxies static <its ranges> }" block
 	# here, or every visitor will appear to come from the balancer.
 }
+
+import mapdata.caddy
 
 # Container health check target (loopback only, never published).
 http://127.0.0.1:8081 {
@@ -81,22 +88,28 @@ http://127.0.0.1:8081 {
 		}
 	}
 
+	# ---- Map data: /terrain/*, /tiles/* --------------------------------------
+	import mapdata
+
 	# ---- Web app -----------------------------------------------------------
 	handle {
 		root * /srv
 
-		# Content Security Policy for the app shell.
+		# Content Security Policy for the app.
 		#
-		# It already contains what CesiumJS needs in Phase 1, per
-		# docs/research/04-backend-platform.md section 14: workers started from
-		# blob: URLs (worker-src), WebAssembly compilation ('wasm-unsafe-eval'),
-		# inline style attributes ('unsafe-inline' in style-src; Radix needs it
-		# today), and blob:/data: images for textures and canvases. That list is
-		# from documentation, not yet from a running viewer: Phase 1 must load
-		# Cesium under this policy and fix any violation the console reports.
-		# Tile and imagery requests go through our own origin (/api, /tiles,
-		# /terrain, /3dtiles), so 'self' covers them; same-origin WebSockets are
-		# covered by 'self' as well.
+		# What CesiumJS needs, and why each relaxation is there:
+		#   worker-src 'self' blob:        its workers (terrain decoding, geometry)
+		#                                  are started from blob: URLs
+		#   script-src 'wasm-unsafe-eval'  WebAssembly modules in those workers
+		#   style-src 'unsafe-inline'      inline style attributes (Radix needs it too)
+		#   img-src data: blob:            textures and canvases
+		# There is no 'unsafe-eval': nothing may evaluate strings as code.
+		# Tiles, terrain and imagery all come from this origin (/tiles, /terrain,
+		# /api/imagery), so 'self' covers them, as it does same-origin WebSockets.
+		#
+		# Verified in a real browser: the end-to-end tests (e2e/tests/map.spec.ts)
+		# load the globe, terrain and every basemap under this exact policy and
+		# fail on any violation the browser reports.
 		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' {$CSP_CONNECT_SRC}; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		header Permissions-Policy "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)"
 

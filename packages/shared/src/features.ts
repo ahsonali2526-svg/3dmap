@@ -51,7 +51,7 @@ export type FeatureStatus = z.infer<typeof featureStatusSchema>;
 
 export const featureStatusListSchema = z.array(featureStatusSchema);
 
-export const SATELLITE_PROVIDERS = ['esri', 'mapbox', 'google'] as const;
+export const SATELLITE_PROVIDERS = ['esri', 'mapbox', 'maptiler', 'google'] as const;
 
 export type SatelliteProvider = (typeof SATELLITE_PROVIDERS)[number];
 

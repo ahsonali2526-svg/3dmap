@@ -175,7 +175,7 @@ describe.skipIf(!hasServices)('system routes and cross-cutting behaviour', () =>
     expect(simple.headers['access-control-allow-origin']).toBeUndefined();
   });
 
-  it('serves OpenAPI 3.1 and the docs UI outside production, with every Phase 0 route', async () => {
+  it('serves OpenAPI 3.1 and the docs UI outside production, with every route', async () => {
     const json = await get(t.app, '/api/docs/json');
     expect(json.statusCode).toBe(200);
     const spec = json.json<{ openapi: string; paths: Record<string, Record<string, unknown>> }>();
@@ -193,6 +193,8 @@ describe.skipIf(!hasServices)('system routes and cross-cutting behaviour', () =>
         '/api/auth/sign-out',
         '/api/auth/sign-up/email',
         '/api/health',
+        '/api/imagery/satellite/{z}/{x}/{y}',
+        '/api/map/config',
         '/api/me',
         '/api/providers/status',
         '/api/ready',

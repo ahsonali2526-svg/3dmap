@@ -1,7 +1,15 @@
 # Production stack: everything needed to serve the app from one server.
 #
 #   internet ──► web (Caddy: TLS, static app, reverse proxy) ──► api ──► postgres
-#                                                          worker ──┘└─► valkey
+#                 │  └─ /terrain, /tiles/relief: files          worker ──┘└─► valkey
+#                 │     from the map data directory (read-only)
+#                 └──► tiles (nginx cache) ──► tiles-render (tileserver-gl)
+#                      /tiles/basemap: Streets and Dark
+#
+# Map data: PK3D_DATA_DIR (default: data/ in the repository) is mounted
+# read-only into web, api, tiles and tiles-render. It is produced by the
+# pipelines (pipeline/terrain/run_all.sh, pipeline/osm/build.sh) and may be
+# empty: the stack starts all the same and the map reports what is not built.
 #
 # Run it from the repository root, where compose.prod.yaml includes this file
 # and reads the root ".env" (see .env.example and docs/DEPLOYMENT.md):
@@ -12,6 +20,8 @@
 #
 # Rules this file keeps:
 #   - only "web" publishes ports;
+#   - the tile services are on their own network ("tiles") with no route to the
+#     outside; they see the map data and nothing else;
 #   - PostgreSQL and Valkey live on the "data" network, which has no route to
 #     or from the outside and which "web" (and any later service that parses
 #     untrusted input) does not join; Valkey also requires a password;
@@ -23,9 +33,9 @@
 #   - app containers run as unprivileged users, read-only, with no capabilities;
 #   - "migrate" must finish successfully before api and worker start.
 #
-# Later services (martin, photon, valhalla, nodeodm, glitchtip, collab) are
-# added in the phase that first uses them, in compose.services.yaml; see the
-# roadmap in README.md. Nothing here refers to them yet.
+# Later services (photon, valhalla, nodeodm, glitchtip, collab) are added in
+# the phase that first uses them; see the roadmap in README.md. Nothing here
+# refers to them yet.
 
 name: pk3d
 
@@ -55,6 +65,9 @@ x-logging: &logging
 #          by the migrate job on every start. Used by api, worker and seed.
 x-owner-database-url: &owner-database-url postgres://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}
 x-app-database-url: &app-database-url postgres://pk3d_app:${APP_DATABASE_PASSWORD:?set APP_DATABASE_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}
+# The map data directory on the host (see docs/DEPLOYMENT.md, "Map data").
+x-map-data-dir: &map-data-dir ${PK3D_DATA_DIR:-../../data}
+
 x-valkey-url: &valkey-url redis://:${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env}@valkey:6379
 
 # Optional provider keys and error reporting, shared by api and worker. An
@@ -186,6 +199,18 @@ services:
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-300}
       AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-10}
       AUTH_ATTEMPTS_PER_ACCOUNT: ${AUTH_ATTEMPTS_PER_ACCOUNT:-10}
+      IMAGERY_RATE_LIMIT_PER_MINUTE: ${IMAGERY_RATE_LIMIT_PER_MINUTE:-1200}
+      # The API reads the tilesets' small description files here and asks the
+      # tile service for a tile, to report honestly what is built.
+      MAP_DATA_DIR: /mapdata
+      TILES_URL: http://tiles:8080
+    volumes:
+      - type: bind
+        source: *map-data-dir
+        target: /mapdata
+        read_only: true
+        bind:
+          create_host_path: true
     depends_on:
       postgres:
         condition: service_healthy
@@ -195,8 +220,9 @@ services:
         condition: service_completed_successfully
     <<: *hardening
     tmpfs: ['/tmp']
-    # "edge" is where Caddy reaches it and its way out to providers.
-    networks: [edge, data]
+    # "edge" is where Caddy reaches it and its way out to providers; "tiles"
+    # is where it asks the tile service what is built.
+    networks: [edge, data, tiles]
     stop_grace_period: 20s
     restart: unless-stopped
     logging: *logging
@@ -244,6 +270,8 @@ services:
       SITE_ADDRESS: ${SITE_ADDRESS:-http://}
       API_UPSTREAM: api:3000
       CSP_CONNECT_SRC: ${CSP_CONNECT_SRC:-}
+      MAP_DATA_ROOT: /mapdata
+      TILES_UPSTREAM: tiles:8080
     ports:
       # Caddy listens on 8080/8443 inside the container (it has no privileges).
       - '${HTTP_PORT:-80}:8080'
@@ -254,14 +282,50 @@ services:
       # certificates are requested, which Let's Encrypt rate-limits.
       - caddy-data:/data
       - caddy-config:/config
+      # Terrain and relief tiles, served as static files.
+      - type: bind
+        source: *map-data-dir
+        target: /mapdata
+        read_only: true
+        bind:
+          create_host_path: true
     depends_on:
       api:
         condition: service_healthy
+      # Started, not necessarily drawing: without built data it waits, and
+      # /tiles/basemap answers 502 until the data exists.
+      tiles:
+        condition: service_healthy
     <<: *hardening
     tmpfs: ['/tmp']
-    # Not on "data": Caddy can reach the API and nothing behind it.
-    networks: [edge]
+    # Not on "data": Caddy can reach the API and the tile cache, and nothing behind them.
+    networks: [edge, tiles]
     restart: unless-stopped
+    logging: *logging
+
+  # Streets and Dark. Both services are defined in compose.tiles.yaml (image
+  # digests, health checks, the wait-for-data entry point); here they lose
+  # their published port and gain the production hardening.
+  tiles-render:
+    extends:
+      file: compose.tiles.yaml
+      service: tiles-render
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    init: true
+    # The renderer's virtual display (Xvfb) and its scratch files.
+    tmpfs: ['/tmp']
+    networks: [tiles]
+    logging: *logging
+
+  tiles:
+    extends:
+      file: compose.tiles.yaml
+      service: tiles
+    ports: !reset []
+    security_opt: ['no-new-privileges:true']
+    networks: [tiles]
     logging: *logging
 
 networks:
@@ -273,9 +337,16 @@ networks:
     internal: true
   # Outbound access for the worker (provider feeds from Phase 4, error reporting).
   egress:
+  # Caddy and the API <-> the tile cache <-> the renderer. No route outside:
+  # the renderer parses large open-data files and needs no network.
+  tiles:
+    internal: true
 
 volumes:
   pgdata:
   valkey-data:
   caddy-data:
   caddy-config:
+  # Rendered Streets and Dark tiles (up to TILES_CACHE_MAX_SIZE, default 20 GB).
+  # Safe to delete: tiles are drawn again on demand.
+  tiles-cache:

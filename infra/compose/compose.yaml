@@ -1,10 +1,24 @@
-# Development services: PostgreSQL + PostGIS and Valkey only.
+# Development services: PostgreSQL + PostGIS, Valkey, and the map data servers.
 #
 # The apps are NOT in this file on purpose. In development they run on the
 # host with hot reload ("pnpm dev": Vite on :5173, the API on :3000, the
 # worker), which is faster to iterate on than rebuilding containers and lets a
-# debugger attach normally. This file gives them the two services they need,
-# on the localhost ports that .env.example already points at.
+# debugger attach normally. This file gives them the services they need, on
+# the localhost ports that .env.example already points at:
+#
+#   postgres      127.0.0.1:5432
+#   valkey        127.0.0.1:6379
+#   tiles         127.0.0.1:8090  Streets and Dark raster tiles (with
+#                                 tiles-render behind it); the API asks it
+#                                 what is built (TILES_URL)
+#   mapdata       127.0.0.1:8790  /terrain and /tiles exactly as production
+#                                 serves them, from the local data/ directory;
+#                                 Vite proxies both paths here (DEV_MAP_DATA_URL)
+#
+# The map data is read from PK3D_DATA_DIR (default: data/ in the repository).
+# Nothing has to be built for these to start: without data the tile renderer
+# waits, the files are 404, and the map says what is "not built" and which
+# pipeline command builds it.
 #
 # Start it from the repository root (compose.yaml there includes this file):
 #   docker compose up -d --wait      start and wait until both are healthy
@@ -12,9 +26,10 @@
 #   pnpm dev                         run web, api and worker
 #   docker compose down              stop (add --volumes to also delete data)
 #
-# Both ports are bound to 127.0.0.1 only. Change the host side with
-# POSTGRES_HOST_PORT / VALKEY_HOST_PORT in .env if 5432 or 6379 are taken
-# (and update DATABASE_URL / DATABASE_MIGRATION_URL / VALKEY_URL to match).
+# All ports are bound to 127.0.0.1 only. Change the host side with
+# POSTGRES_HOST_PORT / VALKEY_HOST_PORT / TILES_HOST_PORT / MAPDATA_HOST_PORT
+# in .env if a port is taken (and update DATABASE_URL / DATABASE_MIGRATION_URL /
+# VALKEY_URL / TILES_URL / DEV_MAP_DATA_URL to match).
 #
 # DEVELOPMENT ONLY. The database password defaults to the published
 # placeholder "change-me-local-only" and Valkey has no password; that is
@@ -58,6 +73,40 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  # Streets and Dark: renderer + cache, defined once in compose.tiles.yaml.
+  tiles-render:
+    extends:
+      file: compose.tiles.yaml
+      service: tiles-render
+
+  tiles:
+    extends:
+      file: compose.tiles.yaml
+      service: tiles
+
+  # /terrain and /tiles with the production routes (infra/caddy/mapdata.caddy).
+  mapdata:
+    image: caddy:2-alpine
+    command:
+      ['caddy', 'run', '--config', '/etc/caddy/Caddyfile.mapdata-dev', '--adapter', 'caddyfile']
+    environment:
+      MAP_DATA_ROOT: /mapdata
+      TILES_UPSTREAM: tiles:8080
+    volumes:
+      - ../caddy/Caddyfile.mapdata-dev:/etc/caddy/Caddyfile.mapdata-dev:ro
+      - ../caddy/mapdata.caddy:/etc/caddy/mapdata.caddy:ro
+      - ${PK3D_DATA_DIR:-../../data}:/mapdata:ro
+    ports:
+      - '127.0.0.1:${MAPDATA_HOST_PORT:-8790}:8790'
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://127.0.0.1:8790/healthz']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
 volumes:
   pgdata:
   valkey-data:
+  tiles-cache:

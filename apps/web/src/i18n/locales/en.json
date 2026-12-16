@@ -74,15 +74,113 @@
     }
   },
   "map": {
-    "regionLabel": "Map area",
-    "eyebrow": "Phase 0 · Foundation",
-    "title": "3D map arrives in Phase 1",
-    "body": "This space is reserved for the 3D globe. Nothing is drawn here yet, and no placeholder data is shown in its place.",
-    "readyTitle": "Working today",
-    "readyAccounts": "Accounts, roles and sign-in",
-    "readyAudit": "Audit log of every change",
-    "readyKeys": "Provider key status",
-    "readyLanguages": "English and Urdu, light and dark"
+    "regionLabel": "Map",
+    "title": "Map",
+    "loading": "Loading the map…",
+    "engineLoading": "Starting the 3D engine…",
+    "configError": "The map could not be set up.",
+    "canvasLabel": "3D map of Pakistan. Drag to move. Scroll or pinch to zoom. Drag with two fingers, or with the right mouse button, to tilt and turn. Keyboard: arrow keys move, plus and minus zoom, Shift with the arrow keys turns and tilts.",
+    "controls": {
+      "label": "Map controls",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "home": "Show all of Pakistan",
+      "tilt": "Tilt the view (3D)",
+      "flat": "Look straight down (2D)",
+      "tiltShort": "3D",
+      "flatShort": "2D",
+      "fullscreen": "Full screen",
+      "exitFullscreen": "Leave full screen",
+      "compass": "Compass. Facing {{degrees}}° from north. Press to face north. Drag, or use the arrow keys, to turn and tilt.",
+      "north": "N",
+      "settings": "Map settings"
+    },
+    "panel": {
+      "title": "Map settings",
+      "close": "Close map settings",
+      "basemap": "Basemap",
+      "exaggeration": "Terrain exaggeration",
+      "exaggerationValue": "{{value}}×",
+      "exaggerationSpoken": "{{value}} times true height",
+      "exaggerationHint": "1× is true scale. Higher values make relief easier to see.",
+      "exaggerationNoTerrain": "There is no terrain to exaggerate on this server.",
+      "coverage": "Terrain coverage",
+      "coordinates": "Coordinate format",
+      "dd": "Decimal degrees",
+      "dms": "Degrees, minutes, seconds",
+      "share": "Share",
+      "copyLink": "Copy link to this view",
+      "linkCopied": "Link copied",
+      "linkCopiedBody": "Anyone who is signed in can open the same view with it.",
+      "linkCopyFailed": "The link could not be copied",
+      "linkCopyFailedBody": "Copy the address from the browser's address bar instead."
+    },
+    "basemaps": {
+      "terrain": "Terrain",
+      "satellite": "Satellite",
+      "streets": "Streets",
+      "dark": "Dark",
+      "missing_key": "Add a key to enable",
+      "not_built": "Not built on this server yet",
+      "buildWith": "Build it on the server with:",
+      "keysLink": "Open provider keys",
+      "keysLinkFor": "Provider keys: how to enable {{name}}"
+    },
+    "scale": {
+      "label": "Scale at the centre of the screen: this bar is {{length}} on the ground",
+      "m": "{{value}} m",
+      "km": "{{value}} km"
+    },
+    "readout": {
+      "label": "Position and elevation",
+      "pointer": "Under the pointer",
+      "tap": "Last tap",
+      "center": "Centre of the screen",
+      "seaLevel": "{{value}} m above sea level",
+      "ellipsoid": "{{value}} m above the ellipsoid",
+      "noElevation": "No elevation data here",
+      "reading": "Reading elevation…",
+      "sky": "Point at the ground to read its position",
+      "useDms": "Show degrees, minutes, seconds",
+      "useDd": "Show decimal degrees"
+    },
+    "attribution": {
+      "label": "Map data credits",
+      "show": "Show all credits",
+      "hide": "Hide credits",
+      "engine": "Drawn with CesiumJS (Apache 2.0)"
+    },
+    "notices": {
+      "label": "Map notices",
+      "terrainUnavailableTitle": "No terrain on this server",
+      "terrainUnavailableBody": "The terrain tiles have not been built here, so the globe is drawn smooth. Elevations are not shown.",
+      "buildWith": "An administrator can build it on the server with: {{command}}",
+      "terrainErrorTitle": "The terrain could not be loaded",
+      "terrainErrorBody": "The globe is drawn smooth until the terrain tiles can be reached. Reload the page to try again.",
+      "noBasemapTitle": "No basemap is available",
+      "noBasemapBody": "This server has no basemap tiles yet, so the globe has no picture on it.",
+      "fallbackTitle": "{{requested}} is not available here",
+      "fallbackBody": "Showing {{shown}} instead.",
+      "basemapErrorTitle": "Some {{name}} tiles did not load",
+      "basemapErrorBody": "Parts of the map may be blurry or missing. Check your connection.",
+      "qualityLoweredTitle": "Detail reduced",
+      "qualityLoweredBody": "The map was drawing slowly on this device, so it now uses less detail."
+    },
+    "errors": {
+      "webglTitle": "This browser cannot draw the 3D map",
+      "webglBody": "The map needs WebGL, which is switched off or not supported here. Turn on hardware acceleration in the browser settings, update the browser or the graphics driver, or try another device.",
+      "contextLostTitle": "The 3D view stopped",
+      "contextLostBody": "The browser took the graphics memory back, which can happen after the device sleeps or when many tabs are open. Your place on the map is kept.",
+      "renderErrorTitle": "The 3D view ran into a problem",
+      "renderErrorBody": "Drawing stopped because of an error. Your place on the map is kept.",
+      "engineTitle": "The 3D engine could not start",
+      "engineBody": "The map's code could not be loaded or started. Check your connection, then try again.",
+      "restart": "Restart the map"
+    },
+    "debug": {
+      "title": "Render statistics",
+      "hint": "Shift+D hides this"
+    }
   },
   "users": {
     "title": "Users",

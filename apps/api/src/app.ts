@@ -25,12 +25,16 @@ import { loggerOptions } from './logger';
 import { auditRoutes } from './modules/audit/routes';
 import { authRoutes } from './modules/auth/routes';
 import { healthRoutes } from './modules/health/routes';
+import { imageryRoutes } from './modules/imagery/routes';
+import { mapRoutes } from './modules/map/routes';
+import { createMapConfigService } from './modules/map/service';
 import { providerRoutes } from './modules/providers/routes';
 import { userRoutes } from './modules/users/routes';
 import { authPlugin } from './plugins/auth';
 import { registerErrorHandling } from './plugins/error-handler';
 import { API_CSP, registerOpenApi } from './plugins/openapi';
 import { createProviderRegistry } from './providers/registry';
+import { createSatelliteService } from './providers/satellite/service';
 import type { ErrorReporter } from './sentry';
 import type { Valkey } from './valkey';
 import { createRealtimeHub } from './ws/hub';
@@ -51,6 +55,12 @@ export interface BuildAppOptions {
   wsHeartbeatIntervalMs?: number;
   /** How often open WebSockets are re-checked against the sessions table. Default 60 s. */
   wsSessionCheckIntervalMs?: number;
+  /** Replaces the satellite provider's host (tests point it at a local server). */
+  satelliteEndpoint?: string;
+  /** Time limit for one satellite tile from the provider. Default 10 s. */
+  satelliteTimeoutMs?: number;
+  /** How long one `/api/map/config` answer is reused. Default 15 s. */
+  mapConfigTtlMs?: number;
 }
 
 const BODY_LIMIT_BYTES = 1_048_576;
@@ -212,6 +222,31 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     realtime.close();
   });
 
+  const satellite = createSatelliteService(env, {
+    ...(options.satelliteEndpoint === undefined ? {} : { endpoint: options.satelliteEndpoint }),
+    ...(options.satelliteTimeoutMs === undefined ? {} : { timeoutMs: options.satelliteTimeoutMs }),
+    // Only the provider's name and status are logged: the request URL holds the key.
+    onUpstreamFailure: ({ provider, status, error }) => {
+      app.log.warn(
+        { provider, status, reason: error instanceof Error ? error.name : undefined },
+        'satellite imagery provider request failed',
+      );
+    },
+  });
+  const reportedProblems = new Map<string, string>();
+  const mapConfig = createMapConfigService({
+    dataDir: config.mapDataDir,
+    tilesUrl: config.tilesUrl,
+    satellite,
+    ...(options.mapConfigTtlMs === undefined ? {} : { ttlMs: options.mapConfigTtlMs }),
+    // Logged when it changes, not on every refresh.
+    onProblem: (what, detail) => {
+      if (reportedProblems.get(what) === detail) return;
+      reportedProblems.set(what, detail);
+      app.log.warn({ what, detail }, 'map data reported as not built');
+    },
+  });
+
   const context: AppContext = {
     config,
     database,
@@ -219,12 +254,16 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     auth,
     providers: createProviderRegistry(env),
     realtime,
+    satellite,
+    mapConfig,
   };
 
   // --- OpenAPI, then routes (the generator only sees routes added after it) ----
   await registerOpenApi(app, config);
   await app.register(healthRoutes, { context });
   await app.register(providerRoutes, { context });
+  await app.register(mapRoutes, { context });
+  await app.register(imageryRoutes, { context });
   await app.register(authRoutes, { context });
   await app.register(userRoutes, { context });
   await app.register(auditRoutes, { context });

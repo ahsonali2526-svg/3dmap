@@ -1,0 +1,74 @@
+# Basemap tiles: Streets and Dark, drawn from our own OpenStreetMap vector
+# tiles. Two services:
+#
+#   tiles-render  tileserver-gl (MapLibre Native). Rasterises a tile from
+#                 data/tiles/pk-osm-{world,detail}.pmtiles with the styles in infra/tiles/styles.
+#                 Not published; only the cache talks to it. When the data is
+#                 not built it waits for it instead of failing
+#                 (infra/tiles/start-renderer.sh), so the stack always starts.
+#   tiles         nginx. Caches every rendered tile on a volume and is the
+#                 only thing the rest of the stack (Caddy, the Vite dev proxy)
+#                 should point /tiles/basemap/ at.
+#
+# The data comes from: bash pipeline/osm/build.sh (see pipeline/osm/README.md).
+# PK3D_DATA_DIR is the map data directory (default: data/ in the repository);
+# the tiles are in its "tiles" subdirectory.
+#
+# The development stack (compose.yaml) and the production stack
+# (compose.prod.yaml) take both services from this file with "extends".
+# On its own:
+#   docker compose -f infra/compose/compose.tiles.yaml up -d --wait
+#   curl -o t.png http://localhost:8090/tiles/basemap/dev/streets/6/44/26.png
+#
+# Both images come from Docker Hub and are used as published (nothing is
+# built), so the CA overlay (compose.build-ca.yaml) is not needed here.
+
+name: pk3d-tiles
+
+services:
+  tiles-render:
+    # tileserver-gl 5.7.0, pinned by digest.
+    image: maptiler/tileserver-gl@sha256:24d0364e1d40da0ae3fb3269f617c26e36a883ad4b7454e5c4064a8795bfc807
+    entrypoint: ['/config/start-renderer.sh']
+    environment:
+      # The renderer is only reached by service name from the cache.
+      TILESERVER_GL_ALLOWED_HOSTS: 'renderer,tiles-render,localhost'
+    volumes:
+      - ../tiles:/config:ro
+      - ${PK3D_DATA_DIR:-../../data}/tiles:/data:ro
+    healthcheck:
+      # Healthy while waiting for data that has not been built, see start-renderer.sh.
+      test:
+        - CMD-SHELL
+        - test -e /tmp/pk3d-waiting-for-data || node /usr/src/app/src/healthcheck.js
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  tiles:
+    # nginx 1.30 (stable), pinned by digest.
+    image: nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    environment:
+      TILES_RENDER_HOST: tiles-render
+      TILES_CACHE_MAX_SIZE: ${TILES_CACHE_MAX_SIZE:-20g}
+    volumes:
+      - ../tiles/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${PK3D_DATA_DIR:-../../data}/tiles:/data:ro
+      - tiles-cache:/var/cache/nginx/tiles
+    ports:
+      - '127.0.0.1:${TILES_HOST_PORT:-8090}:8080'
+    depends_on:
+      tiles-render:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8080/healthz']
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  tiles-cache:

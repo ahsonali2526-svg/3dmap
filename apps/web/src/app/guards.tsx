@@ -53,7 +53,8 @@ function RequireSession() {
   }
 
   if (session.data === null) {
-    const next = `${location.pathname}${location.search}`;
+    // The fragment is kept too: a shared map link survives the trip through sign-in.
+    const next = `${location.pathname}${location.search}${location.hash}`;
     const search = next === '/' ? '' : `?next=${encodeURIComponent(next)}`;
     return <Navigate to={`/login${search}`} replace />;
   }

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>pk3d terrain check</title>
+    <link rel="stylesheet" href="/cesium/Widgets/widgets.css" />
+    <style>
+      html,
+      body,
+      #map {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        background: #0b1016;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <script>
+      window.CESIUM_BASE_URL = '/cesium/';
+    </script>
+    <script src="/cesium/Cesium.js"></script>
+    <script>
+      // Self-hosted only: no ion token, no default imagery, no geocoder.
+      const q = new URLSearchParams(location.search);
+      const check = (window.__check = { errors: [], ready: false });
+      window.addEventListener('error', (e) => check.errors.push('window: ' + e.message));
+      window.addEventListener('unhandledrejection', (e) =>
+        check.errors.push('rejection: ' + e.reason),
+      );
+      (async () => {
+        const terrain = await Cesium.CesiumTerrainProvider.fromUrl('/terrain', {
+          requestVertexNormals: true,
+        });
+        terrain.errorEvent.addEventListener((e) => check.errors.push('terrain: ' + e.message));
+        const viewer = new Cesium.Viewer('map', {
+          terrainProvider: terrain,
+          baseLayer: false,
+          baseLayerPicker: false,
+          geocoder: false,
+          animation: false,
+          timeline: false,
+          homeButton: false,
+          sceneModePicker: false,
+          navigationHelpButton: false,
+          fullscreenButton: false,
+          infoBox: false,
+          selectionIndicator: false,
+        });
+        const scene = viewer.scene;
+        scene.renderError.addEventListener((_s, e) => check.errors.push('render: ' + e));
+        scene.globe.baseColor = Cesium.Color.fromCssColorString('#c9c2ad');
+        if (q.get('relief') !== '0') {
+          try {
+            const meta = await (await fetch('/terrain-relief/tilejson.json')).json();
+            const url = '/terrain-relief/{z}/{x}/{y}.' + meta.format;
+            // Two layers, as the tilejson describes: the world to worldMaxzoom, then the
+            // region (where deeper levels exist) clipped to regionBounds.
+            const world = new Cesium.UrlTemplateImageryProvider({
+              url,
+              maximumLevel: meta.worldMaxzoom,
+              credit: meta.attribution,
+            });
+            const region = new Cesium.UrlTemplateImageryProvider({
+              url,
+              maximumLevel: meta.maxzoom,
+              rectangle: Cesium.Rectangle.fromDegrees(...meta.regionBounds),
+            });
+            for (const p of [world, region]) {
+              p.errorEvent.addEventListener((e) => check.errors.push('imagery: ' + e.message));
+              viewer.imageryLayers.addImageryProvider(p);
+            }
+            check.relief = true;
+          } catch {
+            check.relief = false;
+          }
+        }
+        scene.globe.enableLighting = q.get('light') !== '0';
+        scene.globe.depthTestAgainstTerrain = true;
+        scene.verticalExaggeration = Number(q.get('ex') ?? 1);
+        viewer.clock.currentTime = Cesium.JulianDate.fromIso8601(
+          q.get('t') ?? '2026-06-21T04:30:00Z',
+        );
+        check.view = (lon, lat, height, heading, pitch) =>
+          viewer.camera.setView({
+            destination: Cesium.Cartesian3.fromDegrees(lon, lat, height),
+            orientation: {
+              heading: Cesium.Math.toRadians(heading),
+              pitch: Cesium.Math.toRadians(pitch),
+              roll: 0,
+            },
+          });
+        check.loaded = () => scene.globe.tilesLoaded;
+        check.sample = async (points) => {
+          const carto = points.map(([lon, lat]) => Cesium.Cartographic.fromDegrees(lon, lat));
+          const out = await Cesium.sampleTerrainMostDetailed(terrain, carto);
+          return out.map((c) => c.height ?? null);
+        };
+        check.maxLevelAt = (lon, lat) =>
+          terrain.availability.computeMaximumLevelAtPosition(
+            Cesium.Cartographic.fromDegrees(lon, lat),
+          );
+        check.hasNormals = terrain.hasVertexNormals;
+        check.ready = true;
+      })().catch((e) => check.errors.push('init: ' + e));
+    </script>
+  </body>
+</html>

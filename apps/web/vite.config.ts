@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { viteStaticCopy } from 'vite-plugin-static-copy';
 import { defineConfig } from 'vitest/config';
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -14,16 +15,41 @@ const PWA_REGISTER_STUB = fileURLToPath(
 
 const THEME_COLOR_DARK = '#0b141c';
 
+/**
+ * CesiumJS loads its web workers, star map and a few data files over HTTP at
+ * run time; they cannot be bundled into the JS. They are copied from the
+ * package into `dist/cesiumStatic/` and Cesium is told where they are through
+ * the global `CESIUM_BASE_URL` (docs/research/02, section 2).
+ * `Widgets/` is left out on purpose: it is the stylesheet and icons of
+ * Cesium's own controls, and this app draws its own.
+ */
+const CESIUM_BUILD = 'node_modules/cesium/Build/Cesium';
+/** Leading path segments of CESIUM_BUILD that static-copy must drop. */
+const CESIUM_STRIP = CESIUM_BUILD.split('/').length;
+const CESIUM_BASE_URL = '/cesiumStatic';
+const CESIUM_RUNTIME_DIRS = ['Workers', 'ThirdParty', 'Assets'] as const;
+
 export default defineConfig(({ mode }) => {
   // The one ".env" lives at the repo root (see .env.example). Server-only
   // variables are read here for the dev proxy; only VITE_* reach the browser.
   const env = loadEnv(mode, REPO_ROOT, '');
   const apiPort = env['API_PORT'] ?? '3000';
   const apiTarget = `http://localhost:${apiPort}`;
+  // In production Caddy serves /terrain and /tiles next to the app. For
+  // `pnpm dev` and `vite preview`, point this at whatever serves them locally
+  // (apps/web/scripts/dev-map-server.mjs by default).
+  const mapDataTarget = env['DEV_MAP_DATA_URL'] ?? 'http://localhost:8790';
+  const proxy = {
+    '/api': { target: apiTarget, changeOrigin: false },
+    '/ws': { target: apiTarget, ws: true, changeOrigin: false },
+    '/terrain': { target: mapDataTarget, changeOrigin: false },
+    '/tiles': { target: mapDataTarget, changeOrigin: false },
+  };
   const isTest = mode === 'test';
 
   return {
     envDir: REPO_ROOT,
+    define: { CESIUM_BASE_URL: JSON.stringify(CESIUM_BASE_URL) },
     resolve: {
       tsconfigPaths: true,
       // The service worker does not exist under Vitest.
@@ -35,6 +61,17 @@ export default defineConfig(({ mode }) => {
       ...(isTest
         ? []
         : [
+            viteStaticCopy({
+              // static-copy 4 keeps the directory structure of `src` relative to
+              // the project root unless told otherwise; `rename.stripBase` drops
+              // the leading "node_modules/cesium/Build/Cesium" segments so the
+              // result is dist/cesiumStatic/{Workers,ThirdParty,Assets}/...
+              targets: CESIUM_RUNTIME_DIRS.map((dir) => ({
+                src: `${CESIUM_BUILD}/${dir}/**/*`,
+                dest: CESIUM_BASE_URL.slice(1),
+                rename: { stripBase: CESIUM_STRIP },
+              })),
+            }),
             VitePWA({
               registerType: 'prompt',
               injectRegister: false,
@@ -74,8 +111,14 @@ export default defineConfig(({ mode }) => {
                   // Only the Latin and Arabic-script subsets; rarer subsets load on demand.
                   'assets/*-{latin,arabic}-wght-normal-*.woff2',
                 ],
+                // The map engine is several megabytes and is only needed on the
+                // map: it is fetched on demand and kept by the HTTP cache (its
+                // file name is content-hashed), not pre-cached with the shell.
+                globIgnores: ['cesiumStatic/**', 'assets/cesium-engine-*.js'],
                 navigateFallback: '/index.html',
-                navigateFallbackDenylist: [/^\/(api|ws|tiles|terrain|3dtiles|collab)(\/|$)/],
+                navigateFallbackDenylist: [
+                  /^\/(api|ws|tiles|terrain|3dtiles|collab|cesiumStatic)(\/|$)/,
+                ],
                 cleanupOutdatedCaches: true,
                 clientsClaim: false,
                 skipWaiting: false,
@@ -86,21 +129,19 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
-      proxy: {
-        '/api': { target: apiTarget, changeOrigin: false },
-        '/ws': { target: apiTarget, ws: true, changeOrigin: false },
-      },
+      proxy,
     },
     preview: {
       port: 4173,
       strictPort: true,
-      proxy: {
-        '/api': { target: apiTarget, changeOrigin: false },
-        '/ws': { target: apiTarget, ws: true, changeOrigin: false },
-      },
+      proxy,
     },
     build: {
       sourcemap: true,
+      // CesiumJS 1.148 ships ES2022 syntax.
+      target: 'es2022',
+      // The engine chunk is large by nature and is loaded only by the map.
+      chunkSizeWarningLimit: 1200,
     },
     test: {
       environment: 'jsdom',

@@ -43,3 +43,8 @@ Thumbs.db
 !.vscode/extensions.json
 !.vscode/settings.json
 *.swp
+
+# map data assembled for the end-to-end stack from e2e/fixtures/mapdata
+/e2e/.mapdata/
+# the tiny, committed end-to-end fixture is the one exception to the rule above
+!/e2e/fixtures/mapdata/**/*.pmtiles

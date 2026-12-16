@@ -99,6 +99,9 @@ catalog:
   '@testing-library/jest-dom': 8.0.0
   '@testing-library/user-event': 14.6.15
   jsdom: 31.3.0
+  # Map engine (docs/research/02). Pinned exactly: Cesium removes deprecated APIs within months.
+  cesium: 1.148.1
+  vite-plugin-static-copy: 4.1.1
 
 # Exact versions pinned above that were published within pnpm's default minimum
 # release age when the lockfile was created (2026-12-15). Remove entries as they age.

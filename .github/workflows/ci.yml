@@ -110,10 +110,17 @@ jobs:
   # -------------------------------------------------------------------------
   # Docker images + end-to-end tests against the built production stack
   # -------------------------------------------------------------------------
+  #
+  # Map data in CI: the real tiles (terrain 8.4 GB, OSM 1.2 GB) are built by
+  # the pipelines and are never committed. The stack here mounts the small
+  # TEST FIXTURE in e2e/fixtures/mapdata (about 3 MB: a coarse world, real
+  # terrain above K2 base camp and Karachi, a coarse OSM extract), which
+  # "stack:up" assembles into e2e/.mapdata. It exercises the same Caddy routes,
+  # tile renderer, API checks and browser code as the real data.
   e2e:
     name: Docker images and end-to-end tests
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
 
     steps:
       - name: Check out
@@ -138,12 +145,14 @@ jobs:
           docker compose --env-file e2e/stack.env -f compose.prod.yaml config --quiet
 
       # Builds every image of the production stack: postgres, api (also used
-      # for migrate and seed), worker and web.
+      # for migrate and seed), worker and web. The tile renderer and its cache
+      # are published images (Docker Hub), pulled when the stack starts.
       - name: Build all Docker images
         run: pnpm --filter @pk3d/e2e run stack:build
 
-      # Starts the stack, waits until every service is healthy (the migrate
-      # job must have succeeded), then seeds the test administrator.
+      # Assembles the map data fixture, starts the stack, waits until every
+      # service is healthy (the migrate job must have succeeded), then seeds
+      # the test administrator.
       - name: Start the stack
         run: pnpm --filter @pk3d/e2e run stack:up
 
@@ -152,12 +161,22 @@ jobs:
           curl --fail --silent --show-error http://localhost:8080/api/health
           curl --fail --silent --show-error http://localhost:8080/api/ready
           curl --fail --silent --show-error --output /dev/null http://localhost:8080/
+          # Map data: terrain description, one relief tile, one drawn Streets tile.
+          curl --fail --silent --show-error --output /dev/null http://localhost:8080/terrain/layer.json
+          curl --fail --silent --show-error --output /dev/null http://localhost:8080/tiles/relief/0/0/0.webp
+          version=$(curl --fail --silent --show-error http://localhost:8080/tiles/basemap/manifest.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
+          curl --fail --silent --show-error --output /dev/null "http://localhost:8080/tiles/basemap/${version}/streets/0/0/0.png"
 
       - name: Install the Playwright browser
         run: pnpm --filter @pk3d/e2e exec playwright install --with-deps chromium
 
+      # E2E_REQUIRE_MAP_DATA: the fixture must load. A map test that would be
+      # skipped for missing tiles (as it is on a developer's stack without
+      # data) fails here instead.
       - name: End-to-end tests
         run: pnpm e2e
+        env:
+          E2E_REQUIRE_MAP_DATA: '1'
 
       # The directory is git-ignored and Playwright only creates it once tests
       # start; when the stack itself failed to come up it does not exist yet.

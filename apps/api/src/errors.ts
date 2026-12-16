@@ -3,6 +3,7 @@ import {
   type ApiError,
   type ApiErrorCode,
   type ApiErrorIssue,
+  type FeatureDisabledReason,
   type FeatureId,
 } from '@pk3d/shared';
 
@@ -17,11 +18,17 @@ export class AppError extends Error {
   readonly statusCode: number;
   readonly issues: readonly ApiErrorIssue[] | undefined;
   readonly feature: FeatureId | undefined;
+  readonly reason: FeatureDisabledReason | undefined;
 
   constructor(
     code: ApiErrorCode,
     message: string,
-    extra: { issues?: readonly ApiErrorIssue[]; feature?: FeatureId; cause?: unknown } = {},
+    extra: {
+      issues?: readonly ApiErrorIssue[];
+      feature?: FeatureId;
+      reason?: FeatureDisabledReason;
+      cause?: unknown;
+    } = {},
   ) {
     super(message, extra.cause === undefined ? undefined : { cause: extra.cause });
     this.name = 'AppError';
@@ -29,6 +36,7 @@ export class AppError extends Error {
     this.statusCode = API_ERROR_STATUS[code];
     this.issues = extra.issues;
     this.feature = extra.feature;
+    this.reason = extra.reason;
   }
 
   toBody(requestId: string): ApiError {
@@ -38,6 +46,7 @@ export class AppError extends Error {
       requestId,
       ...(this.issues === undefined ? {} : { issues: [...this.issues] }),
       ...(this.feature === undefined ? {} : { feature: this.feature }),
+      ...(this.reason === undefined ? {} : { reason: this.reason }),
     };
   }
 }
@@ -54,10 +63,14 @@ export const conflict = (message: string) => new AppError('conflict', message);
 
 export const badRequest = (message: string) => new AppError('bad_request', message);
 
-export const featureDisabled = (feature: FeatureId) =>
+export const featureDisabled = (feature: FeatureId, reason?: FeatureDisabledReason) =>
   new AppError('feature_disabled', `Feature "${feature}" is not enabled on this server.`, {
     feature,
+    ...(reason === undefined ? {} : { reason }),
   });
+
+export const upstreamError = (message: string, cause?: unknown) =>
+  new AppError('upstream_error', message, cause === undefined ? {} : { cause });
 
 const STATUS_TO_CODE: Readonly<Record<number, ApiErrorCode>> = {
   400: 'bad_request',

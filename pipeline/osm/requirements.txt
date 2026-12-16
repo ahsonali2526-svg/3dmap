@@ -1,0 +1,7 @@
+# Used by 03-water.py (shapefile -> GeoParquet) and the style checks.
+geopandas>=1.0
+pyogrio>=0.10
+pyarrow>=17
+shapely>=2.0
+fonttools>=4.50
+pillow>=10
