@@ -184,6 +184,26 @@ describe('map config: everything built', () => {
     expect(after).not.toBe(before);
   });
 
+  it('gives the terrain and relief new addresses when the tiles are rebuilt with the same coverage', async () => {
+    const before = await service().get();
+    // The pipeline writes a new "build" fingerprint after every (re)build.
+    await put('terrain/tiles/mesh/layer.json', { ...LAYER, build: 'a1b2c3d4e5f60718' });
+    await put('terrain/tiles/relief/tilejson.json', { ...RELIEF, build: 'a1b2c3d4e5f60718' });
+    const after = await service().get();
+    expect(after.terrain.url).not.toBe(before.terrain.url);
+    expect(byId(after.basemaps, 'terrain').urlTemplate).not.toBe(
+      byId(before.basemaps, 'terrain').urlTemplate,
+    );
+  });
+
+  it('gives the terrain a new address when only geoid.json changes, since it is served under it', async () => {
+    const before = (await service().get()).terrain.url;
+    await put('terrain/tiles/mesh/geoid.json', { grid: [1] });
+    const after = (await service().get()).terrain;
+    expect(after.url).not.toBe(before);
+    expect(after.geoidUrl).toBe(`${after.url}/geoid.json`);
+  });
+
   it('leaves the geoid out when the file is not there', async () => {
     await rm(join(dataDir, 'terrain/tiles/mesh/geoid.json'));
     expect((await service().get()).terrain.geoidUrl).toBeUndefined();
@@ -263,6 +283,29 @@ describe('map config: everything built', () => {
     });
     expect(entry.attribution).toContain('Esri');
     expect(JSON.stringify(entry)).not.toContain('"k"');
+  });
+
+  it('links the parts of each satellite credit that the provider asks to be linked', async () => {
+    for (const [provider, expected] of [
+      ['esri', [['Esri', 'https://www.esri.com/']]],
+      [
+        'maptiler',
+        [
+          ['© MapTiler', 'https://www.maptiler.com/copyright/'],
+          ['© OpenStreetMap contributors', 'https://www.openstreetmap.org/copyright'],
+        ],
+      ],
+      // (Mapbox stays off in this build for its terms, so it has no entry to check.)
+    ] as const) {
+      const satellite = createSatelliteService({
+        SATELLITE_PROVIDER: provider,
+        SATELLITE_API_KEY: 'k',
+      });
+      const entry = byId((await service({ satellite }).get()).basemaps, 'satellite');
+      const links = entry.attributionLinks ?? [];
+      expect(links.map((link) => [link.text, link.url])).toEqual(expected);
+      for (const link of links) expect(entry.attribution).toContain(link.text);
+    }
   });
 
   it('reuses one answer for the cache time, computes once for simultaneous callers, then looks again', async () => {

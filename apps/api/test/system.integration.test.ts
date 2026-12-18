@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { READY_REUSE_MS } from '../src/modules/health/routes';
 import {
   FEATURE_IDS,
   apiErrorSchema,
@@ -210,9 +211,20 @@ describe.skipIf(!hasServices)('system routes and cross-cutting behaviour', () =>
     expect(page.headers['content-security-policy']).toContain("script-src 'self'");
   });
 
+  it('GET /api/ready shares one check among requests that arrive together', async () => {
+    await new Promise((resolve) => setTimeout(resolve, READY_REUSE_MS + 50));
+    const ping = vi.spyOn(t.valkey, 'ping');
+    const responses = await Promise.all(Array.from({ length: 20 }, () => get(t.app, '/api/ready')));
+    expect(responses.every((response) => response.statusCode === 200)).toBe(true);
+    expect(ping).toHaveBeenCalledTimes(1);
+    ping.mockRestore();
+  });
+
   it('reports not_ready (503) when Valkey stops answering', async () => {
     // Last test in this file: it takes the Valkey connection away for good.
     t.valkey.disconnect();
+    // A check made in the last second would be reused.
+    await new Promise((resolve) => setTimeout(resolve, READY_REUSE_MS + 50));
     const response = await get(t.app, '/api/ready');
     expect(response.statusCode).toBe(503);
     const body = readyResponseSchema.parse(response.json());

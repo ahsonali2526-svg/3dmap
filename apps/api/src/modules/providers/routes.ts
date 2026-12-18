@@ -1,7 +1,8 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { apiErrorSchema, providersStatusResponseSchema } from '@pk3d/shared';
+import { can } from '@pk3d/shared/permissions';
 import type { AppContext } from '../../context';
-import { requirePermission } from '../../plugins/auth';
+import { authOf, requirePermission } from '../../plugins/auth';
 
 export const providerRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async (
   app,
@@ -24,7 +25,13 @@ export const providerRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = as
         },
       },
     },
-    async () => {
+    async (request) => {
+      // Everyone may see which providers are on. What was verified about the
+      // chosen provider and how much of the tile budget is used are operator
+      // details: only an administrator gets them.
+      if (!can(authOf(request).user.role, 'system:read-diagnostics')) {
+        return { providers: context.providers.list() };
+      }
       const usage = context.imageryBudget === null ? null : await context.imageryBudget.usage();
       return {
         providers: context.providers.list().map((status) =>

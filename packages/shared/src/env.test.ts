@@ -208,6 +208,30 @@ describe('the placeholder password from .env.example', () => {
     ).toEqual(['DATABASE_MIGRATION_URL']);
   });
 
+  it('refuses the published e2e test secrets in production unless the test stack says it is one', () => {
+    const testUrl = 'postgres://pk3d_app:e2e-only-app-role-not-a-secret@db:5432/pk3d';
+    expect(
+      issuesOf(() => parseEnv(migrateEnvSchema, { NODE_ENV: 'production', DATABASE_URL: testUrl })),
+    ).toEqual(['DATABASE_URL']);
+    expect(() =>
+      parseEnv(migrateEnvSchema, {
+        NODE_ENV: 'production',
+        PK3D_TEST_STACK: 'true',
+        DATABASE_URL: testUrl,
+      }),
+    ).not.toThrow();
+    // The development placeholder stays refused even on the test stack.
+    expect(
+      issuesOf(() =>
+        parseEnv(migrateEnvSchema, {
+          NODE_ENV: 'production',
+          PK3D_TEST_STACK: 'true',
+          DATABASE_URL: placeholderUrl,
+        }),
+      ),
+    ).toEqual(['DATABASE_URL']);
+  });
+
   it('lets a production environment with real secrets through', () => {
     const env = parseEnv(migrateEnvSchema, {
       NODE_ENV: 'production',

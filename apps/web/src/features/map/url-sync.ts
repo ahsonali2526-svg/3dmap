@@ -157,6 +157,16 @@ export class MapUrlSync {
   /** Write anything pending now. Returns the fragment that is in the URL afterwards. */
   flush(): string {
     if (this.#disposed) return this.#current;
+    if (this.#timer === null && this.#pendingMode === 'push') {
+      // A discrete move has begun and the camera has not reported moving yet
+      // (for example "Copy link" in the first frame of the Home flight). Its
+      // push must survive: if the camera has already moved, that is the push;
+      // otherwise it is still owed when the camera does move.
+      const before = this.#current;
+      this.#write('push');
+      if (this.#current !== before) this.#pendingMode = 'replace';
+      return this.#current;
+    }
     const mode = this.#timer === null ? 'replace' : this.#pendingMode;
     this.#cancel();
     this.#write(mode);

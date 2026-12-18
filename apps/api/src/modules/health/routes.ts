@@ -4,6 +4,13 @@ import { healthResponseSchema, readyResponseSchema } from '@pk3d/shared';
 import { SERVICE_NAME, type AppContext } from '../../context';
 
 const CHECK_TIMEOUT_MS = 2_000;
+/**
+ * /api/ready is public and needs no rate limit (health checks call it often),
+ * so its answer is shared: requests within this time of a finished check, and
+ * requests during a check, get that check's result. A flood of requests then
+ * costs one database query and one Valkey ping per second, not one each.
+ */
+export const READY_REUSE_MS = 1_000;
 
 interface CheckResult {
   ok: boolean;
@@ -42,6 +49,33 @@ export const healthRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = asyn
 ) => {
   await Promise.resolve();
 
+  interface Readiness {
+    database: CheckResult;
+    valkey: CheckResult;
+  }
+  let inFlight: Promise<Readiness> | null = null;
+  let last: { at: number; result: Readiness } | null = null;
+  const checkReadiness = (): Promise<Readiness> => {
+    if (last !== null && performance.now() - last.at < READY_REUSE_MS) {
+      return Promise.resolve(last.result);
+    }
+    inFlight ??= Promise.all([
+      timed(() => context.database.db.execute(sql`select 1`)),
+      timed(async () => {
+        await context.valkey.ping();
+      }),
+    ])
+      .then(([database, valkey]) => {
+        const result = { database, valkey };
+        last = { at: performance.now(), result };
+        return result;
+      })
+      .finally(() => {
+        inFlight = null;
+      });
+    return inFlight;
+  };
+
   app.get(
     '/api/health',
     {
@@ -71,12 +105,7 @@ export const healthRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = asyn
       },
     },
     async (request, reply) => {
-      const [database, valkey] = await Promise.all([
-        timed(() => context.database.db.execute(sql`select 1`)),
-        timed(async () => {
-          await context.valkey.ping();
-        }),
-      ]);
+      const { database, valkey } = await checkReadiness();
       const ready = database.ok && valkey.ok;
       if (!ready) {
         // Details stay in the log; the public body only says which check failed.

@@ -138,6 +138,7 @@ function MapPanel({ activeBasemap }: MapPanelProps) {
   const open = useMapStore((state) => state.panelOpen);
   const setOpen = useMapStore((state) => state.setPanelOpen);
   const setBasemap = useMapStore((state) => state.setBasemap);
+  const requestedBasemap = useMapStore((state) => state.basemap);
   const titleId = useId();
   const panelId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -211,7 +212,12 @@ function MapPanel({ activeBasemap }: MapPanelProps) {
           </header>
           {/* Physical paddings: the display cut-outs they avoid do not move with the text direction. */}
           <div className="flex min-h-0 flex-col gap-5 overflow-y-auto overscroll-contain pt-1 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-4 sm:pb-4">
-            <BasemapSwitcher config={config} activeId={activeBasemap} onSelect={setBasemap} />
+            <BasemapSwitcher
+              config={config}
+              activeId={activeBasemap}
+              requestedId={requestedBasemap}
+              onSelect={setBasemap}
+            />
             <ExaggerationControl disabled={!config.terrain.available} />
             <CoordinateFormatControl />
             <section aria-label={t('map.panel.share')}>

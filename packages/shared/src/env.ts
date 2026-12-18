@@ -87,6 +87,14 @@ export function commaSeparated() {
 export const PLACEHOLDER_SECRET = 'change-me-local-only';
 
 /**
+ * Marker in the published secrets of the end-to-end test stack
+ * (`e2e/stack.env`). That stack runs with NODE_ENV=production to test the
+ * real images, so it says so with PK3D_TEST_STACK=true; anywhere else in
+ * production these secrets are refused like the placeholder.
+ */
+export const TEST_STACK_SECRET_MARKER = 'e2e-only';
+
+/**
  * `superRefine` step for a program's environment schema: with
  * NODE_ENV=production, no variable may still contain the placeholder password
  * from .env.example (on its own or inside a connection URL). The issue names
@@ -94,12 +102,20 @@ export const PLACEHOLDER_SECRET = 'change-me-local-only';
  */
 export function rejectPlaceholderSecrets(env: Record<string, unknown>, ctx: z.RefinementCtx): void {
   if (env['NODE_ENV'] !== 'production') return;
+  const testStack = env['PK3D_TEST_STACK'] === 'true';
   for (const [name, value] of Object.entries(env)) {
-    if (typeof value === 'string' && value.includes(PLACEHOLDER_SECRET)) {
+    if (typeof value !== 'string') continue;
+    if (value.includes(PLACEHOLDER_SECRET)) {
       ctx.addIssue({
         code: 'custom',
         path: [name],
         message: `still contains the placeholder password "${PLACEHOLDER_SECRET}" from .env.example; set a real secret before running in production`,
+      });
+    } else if (!testStack && value.includes(TEST_STACK_SECRET_MARKER)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [name],
+        message: `contains a published test secret ("${TEST_STACK_SECRET_MARKER}", from e2e/stack.env); set a real secret before running in production`,
       });
     }
   }
@@ -118,6 +134,8 @@ export const runtimeEnvSchema = z.object({
     blankToUndefined,
     z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   ),
+  /** Set to `true` only by the end-to-end test stack (see TEST_STACK_SECRET_MARKER). */
+  PK3D_TEST_STACK: z.preprocess(blankToUndefined, z.enum(['true', 'false']).default('false')),
 });
 
 export const databaseEnvSchema = z.object({
@@ -238,7 +256,7 @@ export type WorkerEnv = z.infer<typeof workerEnvSchema>;
 
 export const migrateEnvSchema = z
   .object({
-    ...runtimeEnvSchema.pick({ NODE_ENV: true }).shape,
+    ...runtimeEnvSchema.pick({ NODE_ENV: true, PK3D_TEST_STACK: true }).shape,
     /**
      * What the running apps connect with. When `DATABASE_MIGRATION_URL` is
      * set, this must name the application role (`pk3d_app`); the migrate
@@ -258,7 +276,7 @@ export type MigrateEnv = z.infer<typeof migrateEnvSchema>;
 
 export const seedEnvSchema = z
   .object({
-    ...runtimeEnvSchema.pick({ NODE_ENV: true }).shape,
+    ...runtimeEnvSchema.pick({ NODE_ENV: true, PK3D_TEST_STACK: true }).shape,
     ...databaseEnvSchema.pick({ DATABASE_URL: true }).shape,
     ...adminSeedEnvSchema.shape,
   })

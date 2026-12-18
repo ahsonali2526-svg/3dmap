@@ -1,4 +1,5 @@
 import type { SatelliteProvider } from '@pk3d/shared';
+import type { AttributionLink } from '@pk3d/shared/contracts/map';
 
 /** One XYZ tile (Web Mercator, y counted from the top). */
 export interface TileCoordinates {
@@ -34,6 +35,8 @@ export interface SatelliteAdapter {
   id: SatelliteProvider;
   /** Legal credit, shown verbatim next to the map. */
   attribution: string;
+  /** Parts of the credit the provider's terms want linked (each `text` appears in `attribution`). */
+  attributionLinks: readonly AttributionLink[];
   /** Deepest level the proxy will ask this provider for. */
   maxZoom: number;
   tileSize: 256 | 512;

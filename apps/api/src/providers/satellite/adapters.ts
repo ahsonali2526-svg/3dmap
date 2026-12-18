@@ -33,11 +33,14 @@ export function esriAdapter(options: AdapterOptions): SatelliteAdapter {
     freeTilesPerMonth: 2_000_000,
     attribution:
       'Powered by Esri. Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+    // developers.arcgis.com, "Esri and data attribution" (read 2026-12-18):
+    // "Powered by Esri" with the word Esri linked to esri.com.
+    attributionLinks: [{ text: 'Esri', url: 'https://www.esri.com/' }],
     maxZoom: 19,
     tileSize: 256,
     cache: CONSERVATIVE_CACHE,
     verification:
-      'Request shape from docs/research/06 (host ibasemaps-api.arcgis.com marked unverified there). Not run against the live service.',
+      "Request shape from docs/research/06 (host ibasemaps-api.arcgis.com marked unverified there). Not run against the live service. The imagery credit here may be out of date: Esri asks that it be taken from the service's own copyright text (its current example names Vantor rather than Maxar). Check it when the key is added.",
     buildRequest: ({ z, x, y }: TileCoordinates) =>
       Promise.resolve({
         url: `${endpoint}/arcgis/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}?token=${encodeURIComponent(options.key)}`,
@@ -52,6 +55,11 @@ export function mapboxAdapter(options: AdapterOptions): SatelliteAdapter {
     id: 'mapbox',
     freeTilesPerMonth: 750_000,
     attribution: '© Mapbox © Maxar',
+    // docs.mapbox.com, "Attribution" (read 2026-12-18).
+    attributionLinks: [
+      { text: '© Mapbox', url: 'https://www.mapbox.com/about/maps' },
+      { text: '© Maxar', url: 'https://www.maxar.com/' },
+    ],
     maxZoom: 19,
     tileSize: 256,
     // Research found Mapbox's default of 12 hours in the browser.
@@ -72,6 +80,11 @@ export function maptilerAdapter(options: AdapterOptions): SatelliteAdapter {
     id: 'maptiler',
     freeTilesPerMonth: 100_000,
     attribution: '© MapTiler © OpenStreetMap contributors',
+    // docs.maptiler.com, "Map attribution and how to add it" (read 2026-12-18).
+    attributionLinks: [
+      { text: '© MapTiler', url: 'https://www.maptiler.com/copyright/' },
+      { text: '© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright' },
+    ],
     maxZoom: 20,
     tileSize: 256,
     cache: CONSERVATIVE_CACHE,
@@ -203,6 +216,7 @@ export function googleAdapter(options: AdapterOptions): SatelliteAdapter {
     id: 'google',
     freeTilesPerMonth: 100_000,
     attribution: 'Imagery © Google',
+    attributionLinks: [],
     maxZoom: 20,
     tileSize: 256,
     cache: { defaultMaxAgeSeconds: 0, maxAgeCapSeconds: 365 * DAY },

@@ -279,8 +279,11 @@ proves insufficient for roof generation (see the note in
 Map data and fonts come from open sources, each with its own licence and
 required credit; [SOURCES.md](SOURCES.md) lists them (it is extended by the
 pipelines as sources are added). The credits of whatever is on screen are shown
-on the map itself. Tiles derived from OpenStreetMap are published under the
-ODbL; the OpenStreetMap and OpenMapTiles credits on the map are links to
-their licence pages. Fonts are bundled under the SIL Open Font License; the 3D
+on the map itself. The OpenStreetMap vector tiles are a
+Derivative Database made available under the ODbL 1.0, with
+`pipeline/osm` as the published method; the picture tiles drawn from them for
+the Streets and Dark basemaps are a Produced Work that carries the credit (see
+SOURCES.md). The OpenStreetMap and OpenMapTiles credits on the map are links
+to their licence pages. Fonts are bundled under the SIL Open Font License; the 3D
 engine (CesiumJS, Apache 2.0) ships with its licence file at
 `/cesiumStatic/LICENSE.md`.

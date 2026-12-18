@@ -67,6 +67,7 @@ export const apiServerEnvSchema = z
      * changing a password. A successful attempt resets the count.
      */
     AUTH_ATTEMPTS_PER_ACCOUNT: integer({ min: 1, max: 1_000, fallback: 10 }),
+    AUDIT_UNKNOWN_SIGNIN_FAILURES_PER_MINUTE: integer({ min: 1, max: 100_000, fallback: 60 }),
     /**
      * Directory that holds the built map data (`terrain/`, `tiles/`). The API
      * only reads small description files there to report what is built; the

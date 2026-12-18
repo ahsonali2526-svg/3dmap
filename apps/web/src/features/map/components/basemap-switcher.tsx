@@ -10,6 +10,12 @@ interface BasemapSwitcherProps {
   config: MapConfigResponse;
   /** The basemap being drawn (after any fallback); `null` when none is available. */
   activeId: BasemapId | null;
+  /**
+   * The basemap the store and the link ask for, when it differs from `activeId`
+   * (a fallback). Choosing the drawn one then makes it the one asked for, so a
+   * copied link shows what the person sees.
+   */
+  requestedId?: BasemapId;
   onSelect: (id: BasemapId) => void;
 }
 
@@ -44,7 +50,7 @@ function Thumbnail({ option }: { option: BasemapOption }) {
  * server cannot provide is shown disabled with the reason, and for a missing
  * key a link to the page that explains how to add it.
  */
-function BasemapSwitcher({ config, activeId, onSelect }: BasemapSwitcherProps) {
+function BasemapSwitcher({ config, activeId, requestedId, onSelect }: BasemapSwitcherProps) {
   const { t } = useTranslation();
   const name = useId();
   const options = basemapOptions(config);
@@ -78,6 +84,13 @@ function BasemapSwitcher({ config, activeId, onSelect }: BasemapSwitcherProps) {
                   aria-describedby={option.available ? undefined : reasonId}
                   onChange={() => {
                     onSelect(option.id);
+                  }}
+                  // A checked radio fires no change event: confirming the fallback
+                  // that is drawn in place of an unavailable basemap needs a click.
+                  onClick={() => {
+                    if (selected && requestedId !== undefined && requestedId !== option.id) {
+                      onSelect(option.id);
+                    }
                   }}
                   className="sr-only"
                 />

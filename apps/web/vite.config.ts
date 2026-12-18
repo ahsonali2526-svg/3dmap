@@ -5,6 +5,7 @@ import { loadEnv } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 import { defineConfig } from 'vitest/config';
+import { thirdPartyNotices } from './scripts/third-party-notices';
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -28,6 +29,19 @@ const CESIUM_BUILD = 'node_modules/cesium/Build/Cesium';
 const CESIUM_STRIP = CESIUM_BUILD.split('/').length;
 const CESIUM_BASE_URL = '/cesiumStatic';
 const CESIUM_RUNTIME_DIRS = ['Workers', 'ThirdParty', 'Assets'] as const;
+/**
+ * Assets Cesium ships that this app never asks for: the default Natural Earth
+ * imagery (the globe has no default imagery), the moon (hidden), the water
+ * normals (the terrain has no water mask) and the Maki icons (no pin builder).
+ * Leaving them out keeps their licences out of the shipped files too.
+ */
+const CESIUM_UNUSED_ASSETS = [
+  'Assets/Textures/NaturalEarthII/**',
+  'Assets/Textures/moonSmall.jpg',
+  'Assets/Textures/waterNormals.jpg',
+  'Assets/Textures/waterNormalsSmall.jpg',
+  'Assets/Textures/maki/**',
+] as const;
 
 export default defineConfig(({ mode }) => {
   // The one ".env" lives at the repo root (see .env.example). Server-only
@@ -61,6 +75,7 @@ export default defineConfig(({ mode }) => {
       ...(isTest
         ? []
         : [
+            thirdPartyNotices(),
             viteStaticCopy({
               // static-copy 4 keeps the directory structure of `src` relative to
               // the project root unless told otherwise; `rename.stripBase` drops
@@ -68,7 +83,10 @@ export default defineConfig(({ mode }) => {
               // result is dist/cesiumStatic/{Workers,ThirdParty,Assets}/...
               targets: [
                 ...CESIUM_RUNTIME_DIRS.map((dir) => ({
-                  src: `${CESIUM_BUILD}/${dir}/**/*`,
+                  src: [
+                    `${CESIUM_BUILD}/${dir}/**/*`,
+                    ...CESIUM_UNUSED_ASSETS.map((path) => `!${CESIUM_BUILD}/${path}`),
+                  ],
                   dest: CESIUM_BASE_URL.slice(1),
                   rename: { stripBase: CESIUM_STRIP },
                 })),
@@ -126,7 +144,7 @@ export default defineConfig(({ mode }) => {
                 globIgnores: ['cesiumStatic/**', 'assets/cesium-engine-*.js'],
                 navigateFallback: '/index.html',
                 navigateFallbackDenylist: [
-                  /^\/(api|ws|tiles|terrain|3dtiles|collab|cesiumStatic)(\/|$)/,
+                  /^\/(api|ws|tiles|terrain|3dtiles|collab|cesiumStatic|licenses)(\/|$)/,
                 ],
                 cleanupOutdatedCaches: true,
                 clientsClaim: false,

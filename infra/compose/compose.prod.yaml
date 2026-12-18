@@ -146,6 +146,8 @@ services:
     command: ['node_modules/.bin/tsx', 'src/cli/migrate.ts']
     environment:
       NODE_ENV: production
+      # Only e2e/stack.env sets this; it lets the published test secrets through.
+      PK3D_TEST_STACK: ${PK3D_TEST_STACK:-false}
       DATABASE_MIGRATION_URL: *owner-database-url
       DATABASE_URL: *app-database-url
     depends_on:
@@ -168,6 +170,8 @@ services:
     command: ['node_modules/.bin/tsx', 'src/cli/seed.ts']
     environment:
       NODE_ENV: production
+      # Only e2e/stack.env sets this; it lets the published test secrets through.
+      PK3D_TEST_STACK: ${PK3D_TEST_STACK:-false}
       DATABASE_URL: *app-database-url
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
@@ -186,6 +190,8 @@ services:
     environment:
       <<: *provider-env
       NODE_ENV: production
+      # Only e2e/stack.env sets this; it lets the published test secrets through.
+      PK3D_TEST_STACK: ${PK3D_TEST_STACK:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       API_HOST: 0.0.0.0
       API_PORT: '3000'
@@ -201,6 +207,7 @@ services:
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-300}
       AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-10}
       AUTH_ATTEMPTS_PER_ACCOUNT: ${AUTH_ATTEMPTS_PER_ACCOUNT:-10}
+      AUDIT_UNKNOWN_SIGNIN_FAILURES_PER_MINUTE: ${AUDIT_UNKNOWN_SIGNIN_FAILURES_PER_MINUTE:-60}
       IMAGERY_RATE_LIMIT_PER_MINUTE: ${IMAGERY_RATE_LIMIT_PER_MINUTE:-1200}
       # Satellite tile budget; empty = derived from the provider's free allowance.
       IMAGERY_TILES_PER_MONTH: ${IMAGERY_TILES_PER_MONTH:-}
@@ -241,6 +248,8 @@ services:
     environment:
       <<: *provider-env
       NODE_ENV: production
+      # Only e2e/stack.env sets this; it lets the published test secrets through.
+      PK3D_TEST_STACK: ${PK3D_TEST_STACK:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: *app-database-url
       DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}

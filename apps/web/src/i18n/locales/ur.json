@@ -149,7 +149,8 @@
       "label": "نقشے کے ڈیٹا کے حوالے",
       "show": "تمام حوالے دکھائیں",
       "hide": "حوالے چھپائیں",
-      "engine": "CesiumJS سے بنایا گیا (Apache 2.0)"
+      "engine": "CesiumJS سے بنایا گیا (Apache 2.0)",
+      "software": "سافٹ ویئر کے لائسنس"
     },
     "notices": {
       "label": "نقشے کی اطلاعات",

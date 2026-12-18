@@ -338,6 +338,18 @@ describe.skipIf(!hasServices)('satellite imagery: the tile budget', () => {
     expect(satellite?.note).toContain('Not run against the live service');
   });
 
+  it('a viewer sees which providers are on, but not the counters or the operator notes', async () => {
+    const viewer = await addUser('status-viewer@example.org');
+    const response = await get(t.app, '/api/providers/status', viewer);
+    expect(response.statusCode).toBe(200);
+    const satellite = response
+      .json<{ providers: { id: string; enabled: boolean; usage?: unknown; note?: string }[] }>()
+      .providers.find((entry) => entry.id === 'satellite_imagery');
+    expect(satellite).toMatchObject({ enabled: true });
+    expect(satellite).not.toHaveProperty('usage');
+    expect(satellite).not.toHaveProperty('note');
+  });
+
   it('the counters live in Valkey, not in the process, and expire by themselves', async () => {
     // The admin and the second user (the third was never counted), the day, the month.
     const keys = await t.valkey.keys('pk3d:imagery-budget:esri:*');

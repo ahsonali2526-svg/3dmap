@@ -6,6 +6,7 @@ import {
   type ProviderKeys,
   type SatelliteProvider,
 } from '@pk3d/shared';
+import type { AttributionLink } from '@pk3d/shared/contracts/map';
 import { AppError, featureDisabled, notFound, upstreamError } from '../../errors';
 import { SATELLITE_ADAPTERS, type AdapterOptions } from './adapters';
 import { browserCacheControl } from './cache-control';
@@ -21,6 +22,7 @@ const DEFAULT_MAX_TILE_BYTES = 8 * 1_048_576;
 export interface SatelliteDescription {
   provider: SatelliteProvider;
   attribution: string;
+  attributionLinks: readonly AttributionLink[];
   maxZoom: number;
   tileSize: 256 | 512;
 }
@@ -172,6 +174,7 @@ export function createSatelliteService(
     describe: () => ({
       provider,
       attribution: adapter.attribution,
+      attributionLinks: adapter.attributionLinks,
       maxZoom: adapter.maxZoom,
       tileSize: adapter.tileSize,
     }),

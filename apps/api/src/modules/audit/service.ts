@@ -37,6 +37,7 @@ export interface AuditEvent {
 export const AUDIT_ACTIONS = [
   'auth.login',
   'auth.login_failed',
+  'auth.login_failed_suppressed',
   'auth.login_throttled',
   'auth.logout',
   'auth.password_change',

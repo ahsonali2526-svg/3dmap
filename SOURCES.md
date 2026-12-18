@@ -41,7 +41,19 @@ Two notices that must travel with the data, in full:
   build machine, so compare it with the PDF before a public launch.
 - OpenStreetMap: "© OpenStreetMap contributors", linked in the map to
   https://www.openstreetmap.org/copyright. The data is under the Open Database
-  License 1.0; the tiles made from it are a produced work.
+  License 1.0 (https://opendatacommons.org/licenses/odbl/1-0/). The two
+  kinds of tiles made from it are treated differently:
+  - The vector tiles (`pk-osm-world.pmtiles`, `pk-osm-detail.pmtiles`, and the
+    small test cut-outs committed under `e2e/fixtures/mapdata/tiles/`) still
+    hold the data in a form it can be read back from, so they are a Derivative
+    Database. They are made available under the ODbL 1.0, © OpenStreetMap
+    contributors. As section 4.6 of the licence asks, the method that makes
+    them is public: `pipeline/osm` in this repository, with the exact planet
+    file named in the table below.
+  - The picture tiles that the tile server draws from them for the Streets
+    and Dark basemaps are a Produced Work. They carry the credit on the map,
+    linked to the OpenStreetMap copyright page, and are not themselves under
+    the ODbL.
 
 ## Table
 
@@ -52,7 +64,7 @@ Two notices that must travel with the data, in full:
 | Hanken Grotesk (variable), © 2021 The Hanken Grotesk Project Authors, via `@fontsource-variable/hanken-grotesk@5.3.1`                                                                                                                                                                                 | Latin interface text                                                                                                 | https://github.com/marcologous/hanken-grotesk                                                                      | SIL Open Font License 1.1                                                                                                                                                          | 2026-12-15 | `pnpm-lock.yaml`                                                                                                                                             |
 | Space Grotesk (variable), © 2020 The Space Grotesk Project Authors, via `@fontsource-variable/space-grotesk@5.3.1`                                                                                                                                                                                    | Latin headings                                                                                                       | https://github.com/floriankarsten/space-grotesk                                                                    | SIL Open Font License 1.1                                                                                                                                                          | 2026-12-15 | `pnpm-lock.yaml`                                                                                                                                             |
 | JetBrains Mono (variable), © 2020 The JetBrains Mono Project Authors, via `@fontsource-variable/jetbrains-mono@5.3.1`                                                                                                                                                                                 | Codes, identifiers, coordinates                                                                                      | https://github.com/JetBrains/JetBrainsMono                                                                         | SIL Open Font License 1.1                                                                                                                                                          | 2026-12-15 | `pnpm-lock.yaml`                                                                                                                                             |
-| CesiumJS 1.148.1 (`cesium` npm package), © 2011-2026 CesiumJS Contributors, with its bundled third-party code and assets: star map (sky box images from NASA), Natural Earth II imagery (public domain), moon texture (JHT's Planetary Pixel Emporium), Maki icons (Mapbox), IAU2006 tables           | 3D engine; star background behind the globe                                                                          | https://github.com/CesiumGS/cesium                                                                                 | Apache License 2.0; third-party notices in the package's `LICENSE.md`, shipped as `/cesiumStatic/LICENSE.md`                                                                       | 2026-12-15 | `pnpm-lock.yaml`                                                                                                                                             |
+| CesiumJS 1.148.1 (`cesium` npm package), © 2011-2026 CesiumJS Contributors, with its bundled third-party code and the assets we ship: star map (sky box images from NASA), IAU2006 tables, approximate terrain heights (other bundled assets are left out)                                            | 3D engine; star background behind the globe                                                                          | https://github.com/CesiumGS/cesium                                                                                 | Apache License 2.0; third-party notices in the package's `LICENSE.md`, shipped as `/cesiumStatic/LICENSE.md`                                                                       | 2026-12-15 | `pnpm-lock.yaml`                                                                                                                                             |
 | EGM2008 geoid undulation grid, 2.5 arc-minute (`us_nga_egm08_25.tif`, PROJ-data; origin: US National Geospatial-Intelligence Agency)                                                                                                                                                                  | Converting GLO-30 heights from EGM2008 orthometric to WGS84 ellipsoidal                                              | https://raw.githubusercontent.com/OSGeo/PROJ-data/master/us_nga/us_nga_egm08_25.tif                                | Public domain                                                                                                                                                                      | 2026-12-15 | `sha256=4191d471eefebf24091b56dbc604353cb3b8cf8cc70e448bb9ae56a272bef17a`                                                                                    |
 | EGM96 geoid undulation grid, 15 arc-minute (`us_nga_egm96_15.tif`, PROJ-data; origin: NGA)                                                                                                                                                                                                            | Test only: independent cross-check of the EGM2008 datum shift (not in any output)                                    | https://raw.githubusercontent.com/OSGeo/PROJ-data/master/us_nga/us_nga_egm96_15.tif                                | Public domain                                                                                                                                                                      | 2026-12-15 | `sha256=db493027562c9b004d7220fa881f5603adada4e1c5029b933fa7de4547b0e78d`                                                                                    |
 | Natural Earth 1:10m physical vectors, `ne_10m_land` (made with Natural Earth)                                                                                                                                                                                                                         | Land/sea mask for the world backdrop of the Terrain basemap and the world terrain base                               | https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_land.geojson                  | Public domain                                                                                                                                                                      | 2026-12-15 | `sha256=1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416`                                                                                    |
@@ -76,10 +88,12 @@ software, provided the copyright notice and the licence travel with the font
 files. None is sold on its own and none has been modified.
 
 - The five interface fonts (Noto Nastaliq Urdu, Noto Naskh Arabic, Hanken
-  Grotesk, Space Grotesk, JetBrains Mono) are part of the web app: each
-  package's `LICENSE` file is in
-  `node_modules/@fontsource-variable/<font>/LICENSE`, and the notices are
-  reproduced in the table above.
+  Grotesk, Space Grotesk, JetBrains Mono) are part of the web app. Their
+  licence texts ship with it in `/licenses/THIRD-PARTY-NOTICES.txt`, which
+  the build writes from the packages it bundles (every npm package in the
+  shipped code, styles and fonts, with its version, licence and licence
+  text; `apps/web/scripts/third-party-notices.ts`). The map's credits link to
+  that file as "Software licences".
 - The six map-label fonts (Noto Sans Regular, Medium, SemiBold and Italic;
   Noto Sans Arabic Regular and SemiBold) are converted to glyph ranges by
   `pipeline/osm` and used only by the tile renderer, which draws them into the
@@ -95,9 +109,10 @@ package's `LICENSE.md` (`dist/cesiumStatic/LICENSE.md`), which holds the
 Apache 2.0 text and the notices of the third-party code compiled into the
 engine. Of the bundled assets the map draws the star background
 (`Assets/Textures/SkyBox`, from NASA imagery) and reads the IAU2006 and
-approximate-terrain-height tables; the Natural Earth II picture, the moon and
-water textures and the Maki icons are shipped because the engine may request
-them, but no feature of this app uses them. The row in the table records the
+approximate-terrain-height tables. The Natural Earth II picture, the moon and
+water textures and the Maki icons are left out of the build, because no
+feature of this app asks for them (`CESIUM_UNUSED_ASSETS` in
+`apps/web/vite.config.ts`). The row in the table records the
 package; no Cesium ion service or default Cesium imagery is used.
 
 ## End-to-end test fixture

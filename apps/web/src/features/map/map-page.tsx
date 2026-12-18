@@ -8,6 +8,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 import { QueryError } from '@/components/layout/query-error';
@@ -27,7 +28,13 @@ import { MapPanel } from './components/map-panel';
 import { NavControls } from './components/nav-controls';
 import { PositionReadout } from './components/position-readout';
 import { ScaleBar } from './components/scale-bar';
-import { attributionCredits, resolveBasemap, toBasemapSource, useMapConfig } from './map-config';
+import {
+  attributionCredits,
+  MAP_CONFIG_QUERY_KEY,
+  resolveBasemap,
+  toBasemapSource,
+  useMapConfig,
+} from './map-config';
 import { MapContext, type MapContextValue } from './map-context';
 import { useMapStore } from './map-store';
 import { useMapEngine } from './use-map-engine';
@@ -37,6 +44,12 @@ import { readInitialMapState, useMapUrlSync } from './use-url-sync';
 const KEY_PAN = 0.15;
 const KEY_TURN = 15;
 const KEY_TILT = 10;
+/**
+ * After a tile or terrain failure the map config is asked for again, at most this
+ * often: when the server's data was rebuilt, the old addresses answer 404 by design
+ * and only a fresh config has the new ones.
+ */
+const CONFIG_REFRESH_AFTER_ERROR_MS = 30_000;
 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -119,6 +132,25 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
   const activeBasemap = resolved.active;
   const terrain = config.terrain;
 
+  const queryClient = useQueryClient();
+  const lastConfigRefresh = useRef(Number.NEGATIVE_INFINITY);
+  const refreshConfig = useCallback(() => {
+    const now = Date.now();
+    if (now - lastConfigRefresh.current < CONFIG_REFRESH_AFTER_ERROR_MS) return;
+    lastConfigRefresh.current = now;
+    void queryClient.invalidateQueries({ queryKey: MAP_CONFIG_QUERY_KEY });
+  }, [queryClient]);
+
+  // New tile addresses (the server's data was rebuilt): what failed before says
+  // nothing about the new tiles.
+  // (Adjusted while rendering, as React recommends for state that follows a prop.)
+  const activeUrl = activeBasemap?.urlTemplate;
+  const [failureUrl, setFailureUrl] = useState(activeUrl);
+  if (failureUrl !== activeUrl) {
+    setFailureUrl(activeUrl);
+    setFailedBasemap(null);
+  }
+
   // ------------------------------------------------- store/config -> engine
   useEffect(() => {
     if (engine === null) return;
@@ -127,12 +159,14 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
         case 'terrain_error':
           console.error('Terrain could not be loaded:', event.message);
           setTerrainFailed(true);
+          refreshConfig();
           break;
         case 'terrain_ready':
           setTerrainFailed(false);
           break;
         case 'basemap_error':
           setFailedBasemap(event.basemapId);
+          refreshConfig();
           break;
         case 'quality_lowered':
           setQualityLowered(true);
@@ -146,7 +180,7 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
           break;
       }
     });
-  }, [engine]);
+  }, [engine, refreshConfig]);
 
   useEffect(() => {
     if (engine === null) return;

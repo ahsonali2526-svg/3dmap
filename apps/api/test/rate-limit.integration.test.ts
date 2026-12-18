@@ -236,3 +236,47 @@ describe.skipIf(!hasServices)('per-account attempt limit (counters in real Valke
     expect((await attempt(account, '192.0.2.8')).statusCode).toBe(200);
   });
 });
+
+describe.skipIf(!hasServices)('audit rows for sign-ins at addresses with no account', () => {
+  let t: TestApp;
+  const PER_MINUTE = 2;
+
+  beforeAll(async () => {
+    t = await createTestApp({
+      valkeyDb: 15,
+      env: {
+        AUTH_RATE_LIMIT_PER_MINUTE: '500',
+        RATE_LIMIT_PER_MINUTE: '5000',
+        AUDIT_UNKNOWN_SIGNIN_FAILURES_PER_MINUTE: String(PER_MINUTE),
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it('writes a limited number per minute, then one row saying the rest were left out', async () => {
+    for (let n = 1; n <= PER_MINUTE + 5; n += 1) {
+      const response = await t.app.inject({
+        method: 'POST',
+        url: '/api/auth/sign-in/email',
+        headers: { origin: 'http://localhost:5173' },
+        remoteAddress: `203.0.113.${n}`,
+        payload: { email: `ghost-${n}@flood.example.org`, password: 'some password' },
+      });
+      // The caller sees the same answer whether or not a row was written.
+      expect(response.statusCode, `attempt ${n}`).toBe(401);
+    }
+    const rows = await t.db.select().from(auditLog);
+    const failed = rows.filter(
+      (row) =>
+        row.action === 'auth.login_failed' &&
+        ((row.after as { email?: string } | null)?.email ?? '').endsWith('@flood.example.org'),
+    );
+    expect(failed).toHaveLength(PER_MINUTE);
+    const suppressed = rows.filter((row) => row.action === 'auth.login_failed_suppressed');
+    expect(suppressed).toHaveLength(1);
+    expect(suppressed[0]?.after).toMatchObject({ perMinute: PER_MINUTE });
+  });
+});

@@ -137,4 +137,32 @@ describe('BasemapSwitcher', () => {
       'فعال کرنے کے لیے کلید شامل کریں',
     );
   });
+
+  it('makes the drawn fallback the chosen basemap when it is clicked, so a copied link matches the map', async () => {
+    const onSelect = vi.fn();
+    renderApp(
+      <BasemapSwitcher
+        config={mockMapConfig()}
+        activeId="terrain"
+        requestedId="satellite"
+        onSelect={onSelect}
+      />,
+    );
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Terrain' }));
+    expect(onSelect).toHaveBeenCalledWith('terrain');
+  });
+
+  it('does nothing when the basemap already chosen is clicked again', async () => {
+    const onSelect = vi.fn();
+    renderApp(
+      <BasemapSwitcher
+        config={mockMapConfig()}
+        activeId="terrain"
+        requestedId="terrain"
+        onSelect={onSelect}
+      />,
+    );
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Terrain' }));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
 });

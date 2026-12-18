@@ -113,6 +113,19 @@ export const authRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async 
     scope: 'signin',
     max: config.env.AUTH_ATTEMPTS_PER_ACCOUNT,
   });
+  /**
+   * Failed sign-ins at addresses with no account are not limited per account
+   * in any way that bounds them (every new address is a new account to
+   * guess), so a client spread over many addresses could fill the audit log.
+   * They share one budget of rows per minute; the first one over it writes a
+   * single row saying the rest of that minute was left out.
+   */
+  const unknownFailureAudit = createAttemptThrottle({
+    valkey,
+    scope: 'audit-unknown-signin',
+    max: config.env.AUDIT_UNKNOWN_SIGNIN_FAILURES_PER_MINUTE,
+    windowMs: 60_000,
+  });
   const passwordThrottle = createAttemptThrottle({
     valkey,
     scope: 'password',
@@ -244,13 +257,27 @@ export const authRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async 
 
       if (!response.ok) {
         const failure = await failureOf(response);
-        await writeAudit(db, auditContextOf(request, null), {
-          action: 'auth.login_failed',
-          targetType: 'user',
-          // Null when no account has this email. Never revealed to the caller.
-          targetId: await findUserIdByEmail(db, email),
-          after: { email, reason: failure.reason },
-        });
+        // Null when no account has this email. Never revealed to the caller.
+        const targetId = await findUserIdByEmail(db, email);
+        const budget = targetId === null ? await unknownFailureAudit.attempt('all') : null;
+        if (budget === null || budget.allowed) {
+          await writeAudit(db, auditContextOf(request, null), {
+            action: 'auth.login_failed',
+            targetType: 'user',
+            targetId,
+            after: { email, reason: failure.reason },
+          });
+        } else if (budget.firstBlocked) {
+          await writeAudit(db, auditContextOf(request, null), {
+            action: 'auth.login_failed_suppressed',
+            targetType: 'user',
+            targetId: null,
+            after: {
+              perMinute: config.env.AUDIT_UNKNOWN_SIGNIN_FAILURES_PER_MINUTE,
+              resumesInSeconds: budget.retryAfterSeconds,
+            },
+          });
+        }
         throw failure.error;
       }
 

@@ -40,6 +40,7 @@ from pydelatin import Delatin
 import config as C
 import dem
 import qmesh
+from lib import build_id
 
 BLOCK = 16
 N = 64  # intervals per tile side (65 x 65 samples)
@@ -356,6 +357,8 @@ def write_layer_json() -> dict:
         "description": "Detailed terrain (Copernicus GLO-30, about 30 m) covers 60-79 E, 23-39 N. "
                        "The rest of the world is a low-resolution backdrop.",
         "version": "1.0.0",
+        # Changes when tiles are rebuilt, so the tile addresses change too (lib.build_id).
+        "build": build_id(DONE_LOG),
         "format": "quantized-mesh-1.0",
         # Levels 0-6 are the world backdrop (Terrain Tiles, Natural Earth), so those
         # sources are credited here too, not only on the relief basemap.

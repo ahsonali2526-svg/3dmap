@@ -42,6 +42,23 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def build_id(done_log: Path) -> str:
+    """Fingerprint of a tile build, written into layer.json / tilejson.json as "build".
+
+    The API puts a hash of those files into the tile addresses, which are served as
+    immutable for a year. Without this field a rebuild with the same coverage (a new
+    colour ramp, a meshing change) left both files byte-identical, so browsers kept the
+    old tiles. The done log lists every finished block with its tile count and bytes,
+    and its modification time changes whenever a block is (re)built; rewriting only the
+    description (--layer-only, --tilejson-only) leaves it alone, so the address too.
+    """
+    if not done_log.exists():
+        return "none"
+    h = hashlib.sha256(done_log.read_bytes())
+    h.update(str(done_log.stat().st_mtime_ns).encode())
+    return h.hexdigest()[:16]
+
+
 class NotFound(Exception):
     pass
 

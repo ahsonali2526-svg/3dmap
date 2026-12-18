@@ -702,9 +702,11 @@ class CesiumMapEngine implements MapEngine {
       event.preventDefault();
       this.#emit({ kind: 'context_lost' });
     };
-    // A person taking over the camera ends any animation of ours.
+    // A person taking over the camera ends any animation of ours, and any flight:
+    // Cesium's flight tween rewrites the camera every frame and does not stop for input.
     const onInput = (): void => {
       this.#cancelAnimation();
+      this.#camera.cancelFlight();
     };
     canvas.addEventListener('webglcontextlost', onContextLost);
     canvas.addEventListener('pointerdown', onInput);
@@ -970,7 +972,9 @@ class CesiumMapEngine implements MapEngine {
     const ray = this.#camera.getPickRay(position, this.#ray);
     if (ray === undefined) return null;
     const onTerrain = this.#scene.globe.pick(ray, this.#scene, this.#hit);
-    if (onTerrain !== undefined) return { point: onTerrain, onTerrain: true };
+    // Without a loaded terrain the globe is the flat ellipsoid: a hit on it is a
+    // position, not an elevation (it would read 0 m, or minus the geoid at sea level).
+    if (onTerrain !== undefined) return { point: onTerrain, onTerrain: this.#terrainReady };
     const onEllipsoid = this.#camera.pickEllipsoid(position, undefined, this.#hit);
     return onEllipsoid === undefined ? null : { point: onEllipsoid, onTerrain: false };
   }

@@ -166,9 +166,11 @@ function Readout({ engine }: { engine: MapEngine }) {
   // terrain is already the detailed one: no need to wait for the exact reading.
   // While tiles are still arriving the drawn surface can be a coarse stand-in
   // (over a coast it can sit a kilometre below the sea), so it is never shown.
+  const stats = engine.getStats();
   const drawnIsDetailed =
     (view?.metersPerPixel ?? Number.POSITIVE_INFINITY) <= DETAILED_BELOW &&
-    engine.getStats().tilesLoaded;
+    stats.tilesLoaded &&
+    stats.terrainReady;
   const height =
     exact !== null ? exact.height : drawnIsDetailed ? (position?.height ?? null) : null;
   const reading = position !== null && exact === null && !drawnIsDetailed;

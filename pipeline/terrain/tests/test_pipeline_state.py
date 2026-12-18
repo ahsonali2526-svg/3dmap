@@ -138,3 +138,22 @@ def test_sources_row_is_recovered_when_an_earlier_run_never_wrote_it(tmp_path: P
     assert lib.append_source(source="EGM2008", used_for="datum", url="u", licence="pd", checksum="c1",
                              date="2026-12-16", fetched=False, sources_md=md)
     assert len(rows(md)) == 1
+
+
+def test_build_id_changes_when_tiles_are_rebuilt_not_when_only_described(tmp_path: Path) -> None:
+    import os
+
+    log = tmp_path / "done.txt"
+    assert lib.build_id(log) == "none"
+    log.write_text("7 0 0 64 1000 0\n")
+    os.utime(log, ns=(1_000_000_000, 1_000_000_000))
+    first = lib.build_id(log)
+    assert first == lib.build_id(log)  # rewriting the description alone keeps the address
+    # Same blocks, same sizes, rebuilt later (for example a new colour ramp).
+    log.write_text("7 0 0 64 1000 0\n")
+    os.utime(log, ns=(2_000_000_000, 2_000_000_000))
+    assert lib.build_id(log) != first
+    # Different bytes.
+    log.write_text("7 0 0 64 1001 0\n")
+    os.utime(log, ns=(1_000_000_000, 1_000_000_000))
+    assert lib.build_id(log) != first

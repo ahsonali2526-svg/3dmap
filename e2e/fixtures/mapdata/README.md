@@ -7,6 +7,12 @@ do not edit by hand. Sources and licences are the same as the real data: see
 `SOURCES.md` (Copernicus GLO-30, EGM2008, Terrain Tiles, Natural Earth,
 OpenStreetMap / OpenMapTiles, Noto fonts under the SIL OFL).
 
+The two `tiles/pk-osm-*.pmtiles` files are vector tiles made from
+OpenStreetMap data, so they are a Derivative Database under the Open Database
+License 1.0 and are made available under that licence
+(https://opendatacommons.org/licenses/odbl/1-0/), © OpenStreetMap contributors.
+The method that produced them is `pipeline/osm` in this repository.
+
 Before use, `node e2e/scripts/prepare-mapdata.mjs` copies this directory to
 `e2e/.mapdata/` and adds empty glyph ranges for the fonts (the renderer fails
 on a missing range file; committing 1,500 empty files would be noise).

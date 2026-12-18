@@ -118,11 +118,14 @@ async function readJsonFile(path: string): Promise<JsonFile | null> {
   }
 }
 
-async function isFile(path: string): Promise<boolean> {
+/** The file's bytes, or null when it is missing, not a file or larger than the JSON limit. */
+async function readSmallFile(path: string): Promise<Buffer | null> {
   try {
-    return (await stat(path)).isFile();
+    const info = await stat(path);
+    if (!info.isFile() || info.size > MAX_JSON_BYTES) return null;
+    return await readFile(path);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -157,8 +160,15 @@ export function createMapConfigService(options: MapConfigServiceOptions): MapCon
       problem('terrain', `${MESH_DIR}/layer.json is not a quantized-mesh layer description`);
       return off;
     }
-    const base = `/terrain/${file.version}`;
-    const hasGeoid = await isFile(join(dataDir, MESH_DIR, 'geoid.json'));
+    // geoid.json is served under the same address, so its bytes are part of the
+    // version too: a new geoid grid must not be hidden behind a year-long cache.
+    const geoidBytes = await readSmallFile(join(dataDir, MESH_DIR, 'geoid.json'));
+    const hasGeoid = geoidBytes !== null;
+    const version =
+      geoidBytes === null
+        ? file.version
+        : `v-${createHash('sha256').update(file.version).update(geoidBytes).digest('hex').slice(0, 12)}`;
+    const base = `/terrain/${version}`;
     return {
       url: base,
       attribution: layer.data.attribution,
@@ -322,6 +332,9 @@ export function createMapConfigService(options: MapConfigServiceOptions): MapCon
       minZoom: 0,
       maxZoom: info?.maxZoom ?? 0,
       attribution: info?.attribution ?? '',
+      ...(info !== null && info.attributionLinks.length > 0
+        ? { attributionLinks: [...info.attributionLinks] }
+        : {}),
       tileSize: info?.tileSize ?? 256,
     };
   }

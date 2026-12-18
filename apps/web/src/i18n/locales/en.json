@@ -149,7 +149,8 @@
       "label": "Map data credits",
       "show": "Show all credits",
       "hide": "Hide credits",
-      "engine": "Drawn with CesiumJS (Apache 2.0)"
+      "engine": "Drawn with CesiumJS (Apache 2.0)",
+      "software": "Software licences"
     },
     "notices": {
       "label": "Map notices",

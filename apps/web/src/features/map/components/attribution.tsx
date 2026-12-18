@@ -4,6 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { creditSegments, type Credit } from '../map-config';
 
+/** Written into the build by apps/web/scripts/third-party-notices.ts. */
+const SOFTWARE_NOTICES_URL = '/licenses/THIRD-PARTY-NOTICES.txt';
+
 /** One credit: its text exactly as given, with the parts the licence wants linked as links. */
 function CreditText({ credit }: { credit: Credit }) {
   return (
@@ -39,7 +42,13 @@ function Attribution({ credits, className }: { credits: readonly Credit[]; class
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const listId = useId();
-  const all: Credit[] = [...credits, { text: t('map.attribution.engine'), links: [] }];
+  const softwareText = t('map.attribution.software');
+  const all: Credit[] = [
+    ...credits,
+    { text: t('map.attribution.engine'), links: [] },
+    // The licences of every package the app ships, written at build time.
+    { text: softwareText, links: [{ text: softwareText, url: SOFTWARE_NOTICES_URL }] },
+  ];
 
   return (
     <div

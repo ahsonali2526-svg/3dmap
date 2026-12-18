@@ -91,6 +91,7 @@ describe('MapPage', () => {
       '© OpenMapTiles © OpenStreetMap contributors',
       'Terrain: Copernicus GLO-30 (test credit)',
       'Drawn with CesiumJS (Apache 2.0)',
+      'Software licences',
     ]);
   });
 
@@ -119,7 +120,11 @@ describe('MapPage', () => {
     await userEvent
       .setup()
       .click(within(credits).getByRole('button', { name: 'Show all credits' }));
-    expect(linksIn(within(credits).getByRole('list'))).toEqual(expected);
+    expect(linksIn(within(credits).getByRole('list'))).toEqual([
+      ...expected,
+      // The licences of the shipped software, from our own origin.
+      ['Software licences', '/licenses/THIRD-PARTY-NOTICES.txt'],
+    ]);
   });
 
   it('restores camera, basemap and exaggeration from the link', async () => {
@@ -263,6 +268,30 @@ describe('MapPage', () => {
     );
     expect(notices).not.toHaveTextContent('The terrain could not be loaded');
     expect(notices).toHaveTextContent('Some Terrain tiles did not load');
+  });
+
+  it('asks for the map config again after a tile failure, at most once in 30 seconds', async () => {
+    const { fake } = await openMap();
+    const fetchMock = vi.mocked(fetch);
+    const configCalls = () =>
+      fetchMock.mock.calls.filter(
+        ([input]) =>
+          (typeof input === 'string' ? input : input instanceof URL ? input.href : input.url) ===
+          '/api/map/config',
+      ).length;
+    expect(configCalls()).toBe(1);
+    act(() => {
+      fake.emit({ kind: 'basemap_error', basemapId: 'terrain', message: 'tile 404' });
+    });
+    await waitFor(() => {
+      expect(configCalls()).toBe(2);
+    });
+    act(() => {
+      fake.emit({ kind: 'basemap_error', basemapId: 'terrain', message: 'tile 404' });
+      fake.emit({ kind: 'terrain_error', message: 'layer.json 404' });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(configCalls()).toBe(2);
   });
 
   it('drives the camera from the controls', async () => {

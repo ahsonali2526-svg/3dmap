@@ -254,6 +254,26 @@ describe('MapUrlSync', () => {
     expect(sync.flush()).toBe('v=74.3436,31.5497,9000,20,-40');
   });
 
+  it("Copy link in the first frame of the Home flight keeps the flight's push", () => {
+    const { world, sync } = setup();
+    world.view = LAHORE;
+    sync.viewChanged();
+    sync.beginDiscreteMove();
+    expect(world.writes).toHaveLength(1);
+
+    // Copy link before the camera has reported moving: nothing new to write.
+    expect(sync.flush()).toBe('v=74.3436,31.5497,9000,20,-40');
+    expect(world.writes).toHaveLength(1);
+
+    // The flight then arrives; its arrival is still pushed, so Back returns.
+    world.view = { ...LAHORE, height: 2_000_000, pitch: -90, heading: 0 };
+    sync.viewChanged();
+    vi.advanceTimersByTime(300);
+    sync.endDiscreteMove();
+    expect(world.writes[1]).toEqual({ fragment: 'v=74.3436,31.5497,2000000', mode: 'push' });
+    expect(world.writes).toHaveLength(2);
+  });
+
   it('describes the map before the engine exists from the link alone', () => {
     const { world, sync } = setup('#v=74.3436,31.5497,9000,20,-40');
     world.settings = { ...world.settings, basemap: 'streets' };

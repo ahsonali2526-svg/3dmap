@@ -26,7 +26,7 @@ from PIL import Image
 
 import config as C
 import dem
-from lib import atomic_write_text
+from lib import atomic_write_text, build_id
 
 BLOCK = 8
 TS = 256
@@ -229,6 +229,8 @@ def write_tilejson() -> int | None:
     meta = {
         "tilejson": "3.0.0",
         "name": "pk3d-terrain-relief",
+        # Changes when tiles are rebuilt, so the tile addresses change too (lib.build_id).
+        "build": build_id(DONE_LOG),
         "description": "Shaded relief with hypsometric tint. Levels 0-6 cover the world at low resolution; "
                        "levels above 6 exist only for tiles that intersect regionBounds.",
         "scheme": "xyz",
