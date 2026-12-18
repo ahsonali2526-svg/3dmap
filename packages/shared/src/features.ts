@@ -24,16 +24,41 @@ export const featureIdSchema = z.enum(FEATURE_IDS);
  * - `missing_key`: the environment variable holding its key or token is empty.
  * - `not_configured`: a required choice is missing (e.g. no SATELLITE_PROVIDER).
  * - `invalid_config`: a value is present but unusable.
+ * - `terms_not_met`: the key is there, but this build is known not to meet the
+ *   provider's terms (see `SATELLITE_PROVIDERS_WITH_UNMET_TERMS`); it stays off
+ *   until the operator takes responsibility with `SATELLITE_ALLOW_UNVERIFIED`.
  */
 export const FEATURE_DISABLED_REASONS = [
   'missing_key',
   'not_configured',
   'invalid_config',
+  'terms_not_met',
 ] as const;
 
 export type FeatureDisabledReason = (typeof FEATURE_DISABLED_REASONS)[number];
 
 export const featureDisabledReasonSchema = z.enum(FEATURE_DISABLED_REASONS);
+
+/** How much of a metered allowance is used: `limit` 0 means the feature is switched off by its budget. */
+export const usageCounterSchema = z.object({
+  used: z.number().int().min(0),
+  limit: z.number().int().min(0),
+});
+
+export type UsageCounter = z.infer<typeof usageCounterSchema>;
+
+/**
+ * Billable tiles the satellite proxy has fetched, against the server's own
+ * budget (UTC day and UTC calendar month).
+ */
+export const imageryUsageSchema = z.object({
+  day: usageCounterSchema,
+  month: usageCounterSchema,
+  /** What one signed-in user may fetch per day. */
+  perUserPerDay: z.number().int().min(0),
+});
+
+export type ImageryUsage = z.infer<typeof imageryUsageSchema>;
 
 /** `reason` is `null` exactly when `enabled` is `true`. */
 export const featureStatusSchema = z
@@ -41,6 +66,14 @@ export const featureStatusSchema = z
     id: featureIdSchema,
     enabled: z.boolean(),
     reason: featureDisabledReasonSchema.nullable(),
+    /**
+     * Optional. What the operator must know about the chosen provider before
+     * relying on it (what has and has not been verified, terms that are not
+     * met). English; the server's own text.
+     */
+    note: z.string().max(1000).optional(),
+    /** Optional, for metered features that are on: the budget counters. */
+    usage: imageryUsageSchema.optional(),
   })
   .refine((status) => status.enabled === (status.reason === null), {
     error: 'reason must be null when enabled and set when disabled',
@@ -54,6 +87,21 @@ export const featureStatusListSchema = z.array(featureStatusSchema);
 export const SATELLITE_PROVIDERS = ['esri', 'mapbox', 'maptiler', 'google'] as const;
 
 export type SatelliteProvider = (typeof SATELLITE_PROVIDERS)[number];
+
+/**
+ * Providers whose terms this build is known not to meet, or could not confirm
+ * where there is a concrete doubt:
+ * - `google`: the Map Tiles API policies require Google's logo and the
+ *   per-viewport data credits; only the text "Imagery © Google" is shown.
+ * - `mapbox`: an older Mapbox licence text forbids redistributing tiles "by
+ *   proxying"; the current terms could not be read.
+ * A key alone does not switch these on (`terms_not_met`); the operator has to
+ * set `SATELLITE_ALLOW_UNVERIFIED=true` after settling the terms themselves.
+ */
+export const SATELLITE_PROVIDERS_WITH_UNMET_TERMS: readonly SatelliteProvider[] = [
+  'google',
+  'mapbox',
+];
 
 /**
  * Environment variables an operator has to set to switch each feature on.
@@ -75,6 +123,8 @@ export interface ProviderKeys {
   CESIUM_ION_TOKEN?: string | undefined;
   SATELLITE_PROVIDER?: SatelliteProvider | undefined;
   SATELLITE_API_KEY?: string | undefined;
+  /** The operator's explicit acceptance of a provider in `SATELLITE_PROVIDERS_WITH_UNMET_TERMS`. */
+  SATELLITE_ALLOW_UNVERIFIED?: boolean | undefined;
   TOMTOM_API_KEY?: string | undefined;
   MAPILLARY_ACCESS_TOKEN?: string | undefined;
   ANTHROPIC_API_KEY?: string | undefined;
@@ -105,7 +155,14 @@ function satelliteStatus(keys: ProviderKeys): FeatureStatus {
     keys.SATELLITE_PROVIDER === 'google' && !hasValue(keys.SATELLITE_API_KEY)
       ? keys.GOOGLE_MAPS_API_KEY
       : keys.SATELLITE_API_KEY;
-  return keyGated(id, key);
+  if (!hasValue(key)) return featureDisabled(id, 'missing_key');
+  if (
+    SATELLITE_PROVIDERS_WITH_UNMET_TERMS.includes(keys.SATELLITE_PROVIDER) &&
+    keys.SATELLITE_ALLOW_UNVERIFIED !== true
+  ) {
+    return featureDisabled(id, 'terms_not_met');
+  }
+  return featureEnabled(id);
 }
 
 /**

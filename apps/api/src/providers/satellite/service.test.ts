@@ -4,7 +4,7 @@ import type { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AppError } from '../../errors';
-import { googleAdapter } from './adapters';
+import { GOOGLE_SESSION_BACKOFF_MS, googleAdapter } from './adapters';
 import { createSatelliteService, type SatelliteService } from './service';
 
 /**
@@ -66,7 +66,8 @@ function service(
   extra: Parameters<typeof createSatelliteService>[1] = {},
 ): SatelliteService {
   return createSatelliteService(
-    { SATELLITE_PROVIDER: provider, SATELLITE_API_KEY: KEY },
+    // google and mapbox need the operator's explicit acceptance (see the terms tests).
+    { SATELLITE_PROVIDER: provider, SATELLITE_API_KEY: KEY, SATELLITE_ALLOW_UNVERIFIED: true },
     { endpoint, ...extra },
   );
 }
@@ -102,7 +103,7 @@ describe('satellite service without a key', () => {
 
   it('lets Google imagery use the Google Maps key', () => {
     const on = createSatelliteService(
-      { SATELLITE_PROVIDER: 'google', GOOGLE_MAPS_API_KEY: KEY },
+      { SATELLITE_PROVIDER: 'google', GOOGLE_MAPS_API_KEY: KEY, SATELLITE_ALLOW_UNVERIFIED: true },
       { endpoint },
     );
     expect(on.enabled).toBe(true);
@@ -207,6 +208,126 @@ describe('request shape per provider', () => {
     expect(first.url).toContain('session=tok1');
     expect(stillValid.url).toContain('session=tok1');
     expect(renewed.url).toContain('session=tok2');
+  });
+});
+
+describe('google: the shared session does not depend on one visitor', () => {
+  const sessionHandler =
+    (count: { sessions: number }, delayMs = 0): Handler =>
+    (request, response) => {
+      if (request.url?.startsWith('/v1/createSession') === true) {
+        count.sessions += 1;
+        setTimeout(() => {
+          response.writeHead(200, { 'content-type': 'application/json' });
+          response.end(JSON.stringify({ session: 'tok', expiry: '0' }));
+        }, delayMs);
+        return;
+      }
+      response.writeHead(200, { 'content-type': 'image/jpeg' });
+      response.end(JPEG);
+    };
+
+  it('the visitor whose request started the session goes away: everyone else still gets their tile', async () => {
+    const count = { sessions: 0 };
+    handler = sessionHandler(count, 150);
+    const google = service('google');
+    const first = new AbortController();
+    const started = google.fetchTile({ z: 2, x: 0, y: 1 }, { signal: first.signal });
+    const others = [1, 2, 3].map((x) => google.fetchTile({ z: 2, x, y: 1 }));
+    setTimeout(() => {
+      first.abort(); // pans away while the session is being created
+    }, 40);
+
+    expect((await failure(() => started)).statusCode).toBe(502);
+    const tiles = await Promise.all(others);
+    await Promise.all(tiles.map((tile) => text(bodyOf(tile))));
+    expect(tiles.map((tile) => tile.status)).toEqual([200, 200, 200]);
+    expect(count.sessions).toBe(1);
+  });
+
+  it('a rejected key is asked about once, not once per tile, until the back-off has passed', async () => {
+    let clock = 1_000_000_000_000;
+    let calls = 0;
+    const adapter = googleAdapter({
+      key: KEY,
+      endpoint: 'http://provider.invalid',
+      now: () => clock,
+      fetch: () => {
+        calls += 1;
+        return Promise.resolve(new Response('{"error":"API key not valid"}', { status: 403 }));
+      },
+    });
+    const signal = new AbortController().signal;
+    const attempt = (): Promise<unknown> => adapter.buildRequest({ z: 1, x: 0, y: 0 }, signal);
+
+    await expect(attempt()).rejects.toThrow('createSession answered 403');
+    for (let n = 0; n < 20; n += 1) await expect(attempt()).rejects.toThrow('failed recently');
+    expect(calls).toBe(1);
+
+    clock += GOOGLE_SESSION_BACKOFF_MS + 1;
+    await expect(attempt()).rejects.toThrow('createSession answered 403');
+    expect(calls).toBe(2);
+  });
+
+  it('createSession does not follow a redirect and has its own time limit', async () => {
+    const inits: RequestInit[] = [];
+    const adapter = googleAdapter({
+      key: KEY,
+      endpoint: 'http://provider.invalid',
+      fetch: (_input, init) => {
+        inits.push(init ?? {});
+        return Promise.resolve(Response.json({ session: 'tok', expiry: '0' }));
+      },
+    });
+    const caller = new AbortController();
+    await adapter.buildRequest({ z: 1, x: 0, y: 0 }, caller.signal);
+    expect(inits).toHaveLength(1);
+    expect(inits[0]?.redirect).toBe('error');
+    // A signal of its own: not the caller's, so the caller cannot abort it.
+    expect(inits[0]?.signal).toBeInstanceOf(AbortSignal);
+    expect(inits[0]?.signal).not.toBe(caller.signal);
+    caller.abort();
+    expect(inits[0]?.signal?.aborted).toBe(false);
+  });
+});
+
+describe('providers whose terms this build does not meet', () => {
+  it.each(['google', 'mapbox'] as const)(
+    '%s stays off with a key until the operator sets SATELLITE_ALLOW_UNVERIFIED',
+    async (provider) => {
+      const off = createSatelliteService(
+        { SATELLITE_PROVIDER: provider, SATELLITE_API_KEY: KEY, GOOGLE_MAPS_API_KEY: KEY },
+        { endpoint },
+      );
+      expect(off.enabled).toBe(false);
+      expect(off.reason).toBe('terms_not_met');
+      expect(off.describe()).toBeNull();
+      expect(off.provider).toBe(provider);
+      expect(off.note).toContain('SATELLITE_ALLOW_UNVERIFIED=true');
+      expect(off.note).not.toContain(KEY);
+      const error = await failure(() => off.fetchTile({ z: 1, x: 0, y: 0 }));
+      expect(error.toBody('r')).toMatchObject({
+        code: 'feature_disabled',
+        reason: 'terms_not_met',
+      });
+      expect(seen).toHaveLength(0); // the provider was never asked
+
+      const on = createSatelliteService(
+        { SATELLITE_PROVIDER: provider, SATELLITE_API_KEY: KEY, SATELLITE_ALLOW_UNVERIFIED: true },
+        { endpoint },
+      );
+      expect(on.enabled).toBe(true);
+      expect(on.note).toContain('Not run against the live service');
+    },
+  );
+
+  it.each(['esri', 'maptiler'] as const)('%s needs only its key', (provider) => {
+    const on = createSatelliteService(
+      { SATELLITE_PROVIDER: provider, SATELLITE_API_KEY: KEY },
+      { endpoint },
+    );
+    expect(on.enabled).toBe(true);
+    expect(on.freeTilesPerMonth).toBeGreaterThan(0);
   });
 });
 

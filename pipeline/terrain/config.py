@@ -54,3 +54,19 @@ GLO30_ATTRIBUTION = (
     "Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; "
     "all rights reserved"
 )
+# The licence's second required statement (Article 6(c) of the GLO-30 Public licence).
+# Wording as quoted by two independent redistributors of the data (Organic Maps'
+# DATA_LICENSE.txt and the awesome-gee-community-datasets catalogue); the licence PDF
+# itself could not be fetched from the build machine.
+GLO30_LIABILITY = (
+    "The organisations in charge of the Copernicus programme by law or by delegation do "
+    "not incur any liability for any use of the Copernicus WorldDEM-30."
+)
+# Mesh levels 0-6 and relief zoom 0-6 outside the GLO-30 extent.
+WORLD_BACKDROP_ATTRIBUTION = (
+    "World backdrop: Terrain Tiles (Mapzen/Tilezen: ETOPO1, GMTED2010, SRTM courtesy of "
+    "NOAA and the U.S. Geological Survey); made with Natural Earth."
+)
+# The credit that travels with every derived tileset (layer.json, tilejson.json). The
+# mesh and the relief carry the same text on purpose: the app then shows it once.
+TERRAIN_ATTRIBUTION = f"{GLO30_ATTRIBUTION}. {GLO30_LIABILITY} {WORLD_BACKDROP_ATTRIBUTION}"

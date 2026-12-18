@@ -30,7 +30,8 @@
 #     Only the one-shot "migrate" job holds the owner's credentials;
 #   - each container gets only the variables it needs (the admin seed password,
 #     for instance, reaches the "seed" job and nothing else);
-#   - app containers run as unprivileged users, read-only, with no capabilities;
+#   - app containers, the tile cache and the tile renderer run as unprivileged
+#     users, read-only, with no capabilities;
 #   - "migrate" must finish successfully before api and worker start.
 #
 # Later services (photon, valhalla, nodeodm, glitchtip, collab) are added in
@@ -77,6 +78,7 @@ x-provider-env: &provider-env
   CESIUM_ION_TOKEN: ${CESIUM_ION_TOKEN:-}
   SATELLITE_PROVIDER: ${SATELLITE_PROVIDER:-}
   SATELLITE_API_KEY: ${SATELLITE_API_KEY:-}
+  SATELLITE_ALLOW_UNVERIFIED: ${SATELLITE_ALLOW_UNVERIFIED:-}
   TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
   MAPILLARY_ACCESS_TOKEN: ${MAPILLARY_ACCESS_TOKEN:-}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -200,6 +202,10 @@ services:
       AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-10}
       AUTH_ATTEMPTS_PER_ACCOUNT: ${AUTH_ATTEMPTS_PER_ACCOUNT:-10}
       IMAGERY_RATE_LIMIT_PER_MINUTE: ${IMAGERY_RATE_LIMIT_PER_MINUTE:-1200}
+      # Satellite tile budget; empty = derived from the provider's free allowance.
+      IMAGERY_TILES_PER_MONTH: ${IMAGERY_TILES_PER_MONTH:-}
+      IMAGERY_TILES_PER_DAY: ${IMAGERY_TILES_PER_DAY:-}
+      IMAGERY_TILES_PER_USER_PER_DAY: ${IMAGERY_TILES_PER_USER_PER_DAY:-}
       # The API reads the tilesets' small description files here and asks the
       # tile service for a tile, to report honestly what is built.
       MAP_DATA_DIR: /mapdata
@@ -319,13 +325,26 @@ services:
     networks: [tiles]
     logging: *logging
 
+  # Hardened where it is defined (unprivileged user, read-only, no
+  # capabilities); here it only loses its published port.
   tiles:
     extends:
       file: compose.tiles.yaml
       service: tiles
     ports: !reset []
-    security_opt: ['no-new-privileges:true']
+    # "extends" does not carry depends_on over, so it is stated here.
+    depends_on:
+      tiles-render:
+        condition: service_healthy
+      tiles-cache-owner:
+        condition: service_completed_successfully
     networks: [tiles]
+    logging: *logging
+
+  tiles-cache-owner:
+    extends:
+      file: compose.tiles.yaml
+      service: tiles-cache-owner
     logging: *logging
 
 networks:

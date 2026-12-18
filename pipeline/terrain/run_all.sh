@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Whole terrain pipeline, start to finish. Every step skips work that is already done,
 # so this script can be re-run after an interruption (container restart, Ctrl-C).
-#   pipeline/terrain/run_all.sh                 full build (mesh to level 13, relief to 11)
+#   pipeline/terrain/run_all.sh                 full build (mesh to level 13, relief to zoom 12)
 #   MESH_ARGS="--areas-only" pipeline/terrain/run_all.sh    levels 12-13 only for the check areas
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -10,9 +10,14 @@ data="${PK3D_TERRAIN_DATA:-$repo/data/terrain}"
 workers="${WORKERS:-3}"
 
 mkdir -p "$data"
-if [ ! -x "$data/.venv/bin/python" ]; then
-  python3 -m venv "$data/.venv"
+# The stamp is written only after pip has finished, and holds the checksum of the
+# requirements it installed: an install that was cut off, or a changed
+# requirements.txt, is installed again instead of being taken for done.
+want="$(sha256sum "$here/requirements.txt" | cut -d' ' -f1)"
+if [ "$(cat "$data/.venv/.pk3d-installed" 2>/dev/null || true)" != "$want" ]; then
+  [ -x "$data/.venv/bin/python" ] || python3 -m venv "$data/.venv"
   "$data/.venv/bin/pip" install -q -r "$here/requirements.txt"
+  printf '%s\n' "$want" > "$data/.venv/.pk3d-installed"
 fi
 py="$data/.venv/bin/python"
 cd "$here"

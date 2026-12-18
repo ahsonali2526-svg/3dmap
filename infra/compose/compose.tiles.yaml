@@ -4,11 +4,20 @@
 #   tiles-render  tileserver-gl (MapLibre Native). Rasterises a tile from
 #                 data/tiles/pk-osm-{world,detail}.pmtiles with the styles in infra/tiles/styles.
 #                 Not published; only the cache talks to it. When the data is
-#                 not built it waits for it instead of failing
-#                 (infra/tiles/start-renderer.sh), so the stack always starts.
-#   tiles         nginx. Caches every rendered tile on a volume and is the
-#                 only thing the rest of the stack (Caddy, the Vite dev proxy)
-#                 should point /tiles/basemap/ at.
+#                 not built it waits for it instead of failing, and it restarts
+#                 itself when the styles or the data change
+#                 (infra/tiles/start-renderer.sh), so the stack always starts
+#                 and never draws from files that have been replaced.
+#   tiles         nginx. Caches every rendered tile on a volume, limits request
+#                 rates, and is the only thing the rest of the stack (Caddy,
+#                 the Vite dev proxy) should point /tiles/basemap/ at. Runs as
+#                 the unprivileged "nginx" user on a read-only file system.
+#   tiles-cache-owner
+#                 One-shot: gives the cache volume to that user (a new Docker
+#                 volume belongs to root). Runs before "tiles" and exits.
+#
+# A tile address carries the fingerprint of the styles and data it is drawn
+# from (infra/tiles/fingerprint.mjs); see infra/tiles/nginx.conf.template.
 #
 # The data comes from: bash pipeline/osm/build.sh (see pipeline/osm/README.md).
 # PK3D_DATA_DIR is the map data directory (default: data/ in the repository);
@@ -18,7 +27,8 @@
 # (compose.prod.yaml) take both services from this file with "extends".
 # On its own:
 #   docker compose -f infra/compose/compose.tiles.yaml up -d --wait
-#   curl -o t.png http://localhost:8090/tiles/basemap/dev/streets/6/44/26.png
+#   v=$(curl -s http://localhost:8090/tiles/basemap/manifest.json | node -p 'JSON.parse(require("fs").readFileSync(0)).version')
+#   curl -o t.webp "http://localhost:8090/tiles/basemap/$v/streets/6/44/26.webp"
 #
 # Both images come from Docker Hub and are used as published (nothing is
 # built), so the CA overlay (compose.build-ca.yaml) is not needed here.
@@ -33,8 +43,11 @@ services:
     environment:
       # The renderer is only reached by service name from the cache.
       TILESERVER_GL_ALLOWED_HOSTS: 'renderer,tiles-render,localhost'
+      # How often the renderer checks whether its styles or data changed.
+      TILES_WATCH_SECONDS: ${TILES_WATCH_SECONDS:-5}
     volumes:
-      - ../tiles:/config:ro
+      # PK3D_TILES_CONFIG_DIR is for infra/tiles/test.sh only (a scratch copy it may edit).
+      - ${PK3D_TILES_CONFIG_DIR:-../tiles}:/config:ro
       - ${PK3D_DATA_DIR:-../../data}/tiles:/data:ro
     healthcheck:
       # Healthy while waiting for data that has not been built, see start-renderer.sh.
@@ -47,14 +60,46 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  tiles-cache-owner:
+    # Same image as "tiles". The only thing it does as root, with the one
+    # capability that needs: hand the cache volume to the nginx user (101).
+    image: nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    user: '0:0'
+    entrypoint: ['chown', '101:101', '/var/cache/nginx/tiles']
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ['no-new-privileges:true']
+    volumes:
+      - tiles-cache:/var/cache/nginx/tiles
+    restart: 'no'
+
   tiles:
     # nginx 1.30 (stable), pinned by digest.
     image: nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    # The image's "nginx" user: no root, no capabilities, nothing writable
+    # except the cache volume and the scratch directories below.
+    user: '101:101'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    tmpfs:
+      - /var/cache/nginx:uid=101,gid=101,mode=0755
+      - /etc/nginx/conf.d:uid=101,gid=101,mode=0755
+      - /run:uid=101,gid=101,mode=0755
+      - /tmp
     environment:
       TILES_RENDER_HOST: tiles-render
       TILES_CACHE_MAX_SIZE: ${TILES_CACHE_MAX_SIZE:-20g}
+      # Per client address; see infra/tiles/nginx.conf.template.
+      TILES_RATE_PER_SECOND: ${TILES_RATE_PER_SECOND:-300}
+      TILES_BURST: ${TILES_BURST:-1500}
+      TILES_MISS_RATE_PER_SECOND: ${TILES_MISS_RATE_PER_SECOND:-40}
+      TILES_MISS_BURST: ${TILES_MISS_BURST:-600}
+      TILES_MISS_BURST_AT_ONCE: ${TILES_MISS_BURST_AT_ONCE:-300}
     volumes:
-      - ../tiles/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${PK3D_TILES_CONFIG_DIR:-../tiles}/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ${PK3D_DATA_DIR:-../../data}/tiles:/data:ro
       - tiles-cache:/var/cache/nginx/tiles
     ports:
@@ -62,6 +107,8 @@ services:
     depends_on:
       tiles-render:
         condition: service_healthy
+      tiles-cache-owner:
+        condition: service_completed_successfully
     healthcheck:
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8080/healthz']
       interval: 15s

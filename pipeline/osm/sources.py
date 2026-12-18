@@ -3,7 +3,9 @@
 
 Same row format and same lock file as pipeline/terrain/lib.py, so two
 pipelines running at once cannot interleave their writes. A row with the same
-source, date and checksum is not added twice.
+source and checksum is not added twice, whatever the date: the "Retrieved"
+column is the day of the real download, and running the build again on a later
+day is not a second retrieval.
 
 usage: sources.py SOURCES.md SOURCE USED_FOR URL LICENCE CHECKSUM [DATE]
 """
@@ -21,7 +23,7 @@ def append(path: Path, source: str, used_for: str, url: str, licence: str, check
         lines = path.read_text().splitlines()
         for ln in lines:
             cells = [c.strip() for c in ln.strip().strip("|").split("|")]
-            if len(cells) >= 6 and (cells[0], cells[4], cells[5]) == (source, date, f"`{checksum}`"):
+            if len(cells) >= 6 and (cells[0], cells[5]) == (source, f"`{checksum}`"):
                 return False
         start = next(i for i, ln in enumerate(lines) if ln.strip() == "## Table")
         last = start

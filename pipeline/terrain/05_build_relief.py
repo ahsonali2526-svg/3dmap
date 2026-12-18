@@ -8,7 +8,7 @@ Coverage
 Colour is by orthometric height (metres above sea level), not ellipsoidal height. Water
 comes from the GLO-30 water body mask inside the extent and from Natural Earth outside.
 Blocks of 8 x 8 tiles; finished blocks are logged in work/relief_done.txt and skipped on a
-re-run. tilejson.json describes exactly what is on disk.
+re-run. tilejson.json advertises only levels whose every block is finished.
 """
 
 from __future__ import annotations
@@ -26,10 +26,11 @@ from PIL import Image
 
 import config as C
 import dem
+from lib import atomic_write_text
 
 BLOCK = 8
 TS = 256
-DEFAULT_MAX_ZOOM = 11
+DEFAULT_MAX_ZOOM = 12
 DONE_LOG = C.WORK / "relief_done.txt"
 R = 6378137.0
 
@@ -196,11 +197,35 @@ def read_done() -> set[tuple[int, int, int]]:
     return {tuple(int(v) for v in ln.split()[:3]) for ln in DONE_LOG.read_text().splitlines() if ln.strip()}  # type: ignore[misc]
 
 
-def write_tilejson() -> None:
-    done = read_done()
+def complete_max_zoom(done: set[tuple[int, int, int]]) -> int | None:
+    """Highest zoom Z such that every block of levels 0..Z is in the done log.
+
+    A level that was started and interrupted (some blocks logged, not all) must not be
+    advertised: the app would request its tiles over the whole region and get 404s.
+    """
     if not done:
-        return
-    maxzoom = max(d[0] for d in done)
+        return None
+    wanted: dict[int, set[tuple[int, int, int]]] = {}
+    for job in plan(max(d[0] for d in done)):
+        wanted.setdefault(job[0], set()).add(job)
+    top = None
+    for z in sorted(wanted):
+        if not wanted[z] <= done:
+            break
+        top = z
+    return top
+
+
+def write_tilejson() -> int | None:
+    """Describe what is completely built. Returns the advertised maxzoom (None: nothing yet)."""
+    done = read_done()
+    maxzoom = complete_max_zoom(done)
+    if maxzoom is None:
+        return None
+    partial = sorted({d[0] for d in done if d[0] > maxzoom})
+    if partial:
+        print(f"levels {partial} are only partly built and are not advertised "
+              f"(finish them with --max-zoom {partial[-1]})", flush=True)
     meta = {
         "tilejson": "3.0.0",
         "name": "pk3d-terrain-relief",
@@ -215,18 +240,22 @@ def write_tilejson() -> None:
         "worldMaxzoom": min(C.WORLD_MAX_ZOOM, maxzoom),
         "bounds": [-180, -85.0511, 180, 85.0511],
         "regionBounds": [C.DEM_LON[0], C.DEM_LAT[0], C.DEM_LON[1], C.DEM_LAT[1]],
-        "attribution": C.GLO30_ATTRIBUTION + ". World backdrop: Terrain Tiles (Mapzen/Tilezen: ETOPO1, GMTED2010, "
-                       "SRTM courtesy of NOAA and the U.S. Geological Survey); made with Natural Earth.",
+        "attribution": C.TERRAIN_ATTRIBUTION,
     }
     C.OUT_RELIEF.mkdir(parents=True, exist_ok=True)
-    (C.OUT_RELIEF / "tilejson.json").write_text(json.dumps(meta, indent=1))
+    atomic_write_text(C.OUT_RELIEF / "tilejson.json", json.dumps(meta, indent=1))
+    return maxzoom
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--max-zoom", type=int, default=DEFAULT_MAX_ZOOM)
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--tilejson-only", action="store_true", help="only rewrite tilejson.json from the done log")
     args = ap.parse_args()
+    if args.tilejson_only:
+        print(f"tilejson.json: maxzoom {write_tilejson()}", flush=True)
+        return 0
     done = read_done()
     jobs = [j for j in plan(args.max_zoom) if j not in done]
     print(f"{len(jobs)} blocks to build ({len(done)} already done)", flush=True)

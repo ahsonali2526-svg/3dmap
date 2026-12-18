@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_FLIGHT_SECONDS,
+  flightDuration,
   lightElevationForHeight,
+  lookPitch,
   normalizeHeading,
   normalizeLongitude,
   unexaggerateHeight,
@@ -52,5 +55,44 @@ describe('lightElevationForHeight', () => {
       expect(elevation).toBeLessThan(90);
       previous = elevation;
     }
+  });
+});
+
+describe('flightDuration', () => {
+  it('uses the default, or what the caller asked for', () => {
+    expect(flightDuration(undefined, false)).toBe(DEFAULT_FLIGHT_SECONDS);
+    expect(flightDuration(3, false)).toBe(3);
+    expect(flightDuration(0, false)).toBe(0);
+  });
+
+  it('is always a jump for someone who asked for reduced motion', () => {
+    expect(flightDuration(undefined, true)).toBe(0);
+    expect(flightDuration(3, true)).toBe(0);
+  });
+
+  it('turns nonsense into a jump rather than a flight that never ends', () => {
+    expect(flightDuration(-1, false)).toBe(0);
+    expect(flightDuration(Number.NaN, false)).toBe(0);
+    expect(flightDuration(Number.POSITIVE_INFINITY, false)).toBe(0);
+  });
+});
+
+describe('lookPitch (tilting in place, when the screen centre shows sky)', () => {
+  const FLATTEST = -8;
+
+  it('comes down from above the horizon', () => {
+    expect(lookPitch(10, -10, FLATTEST)).toBe(0);
+    expect(lookPitch(10, -30, FLATTEST)).toBe(-20);
+    expect(lookPitch(10, -200, FLATTEST)).toBe(-90);
+  });
+
+  it('is never pushed further up than it already is', () => {
+    expect(lookPitch(10, 10, FLATTEST)).toBe(10);
+    expect(lookPitch(-3, 10, FLATTEST)).toBe(-3);
+  });
+
+  it('below the flattest pitch the usual limit applies', () => {
+    expect(lookPitch(-40, 10, FLATTEST)).toBe(-30);
+    expect(lookPitch(-10, 10, FLATTEST)).toBe(FLATTEST);
   });
 });

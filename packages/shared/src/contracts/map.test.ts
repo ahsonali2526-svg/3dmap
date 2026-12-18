@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapConfigResponseSchema, type MapConfigResponse } from './map';
+import { basemapConfigSchema, mapConfigResponseSchema, type MapConfigResponse } from './map';
 
 const valid: MapConfigResponse = {
   terrain: {
@@ -100,6 +100,43 @@ describe('mapConfigResponseSchema', () => {
         ...valid,
         basemaps: [valid.basemaps[0], valid.basemaps[0]],
       }).success,
+    ).toBe(false);
+  });
+});
+
+describe('attribution links', () => {
+  const base = {
+    id: 'streets',
+    available: true,
+    urlTemplate: '/tiles/basemap/0123456789ab/streets/{z}/{x}/{y}.webp',
+    minZoom: 0,
+    maxZoom: 18,
+    attribution: '© OpenStreetMap contributors',
+    tileSize: 256,
+  };
+
+  it('accepts https links to the sources', () => {
+    const parsed = basemapConfigSchema.parse({
+      ...base,
+      attributionLinks: [
+        { text: '© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright' },
+      ],
+    });
+    expect(parsed.attributionLinks).toHaveLength(1);
+    expect(basemapConfigSchema.parse(base).attributionLinks).toBeUndefined();
+  });
+
+  it.each([
+    'http://www.openstreetmap.org/copyright',
+    'javascript:alert(1)',
+    '//example.org/',
+    '/relative',
+    'https://',
+    'https://example.org/"onmouseover="x',
+    'https://example.org/a b',
+  ])('refuses %s as a link target', (url) => {
+    expect(
+      basemapConfigSchema.safeParse({ ...base, attributionLinks: [{ text: '©', url }] }).success,
     ).toBe(false);
   });
 });

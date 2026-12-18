@@ -40,6 +40,12 @@ export interface SatelliteAdapter {
   cache: BrowserCachePolicy;
   /** Where the request shape comes from, and that it is untested against the live service. */
   verification: string;
+  /**
+   * Free tiles per month on the provider's plan as researched
+   * (docs/ARCHITECTURE.md section 8). The default monthly budget is 90 % of
+   * it, so that an unattended server stays inside the free allowance.
+   */
+  freeTilesPerMonth: number;
   buildRequest: (tile: TileCoordinates, signal: AbortSignal) => Promise<UpstreamRequest>;
   /**
    * Called when the provider answered with an error status. Returning `true`

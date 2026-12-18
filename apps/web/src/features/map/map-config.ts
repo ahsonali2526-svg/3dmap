@@ -2,8 +2,10 @@ import {
   BASEMAP_IDS,
   MAP_CONFIG_PATH,
   mapConfigResponseSchema,
+  type AttributionLink,
   type BasemapConfig,
   type BasemapId,
+  type BasemapUnavailableReason,
   type MapConfigResponse,
 } from '@pk3d/shared/contracts/map';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
@@ -29,7 +31,7 @@ export interface BasemapOption {
   config: BasemapConfig | null;
   available: boolean;
   /** Why it cannot be chosen; `null` when it can. */
-  reason: 'missing_key' | 'not_built' | null;
+  reason: BasemapUnavailableReason | null;
 }
 
 export function basemapOptions(config: MapConfigResponse): BasemapOption[] {
@@ -113,4 +115,60 @@ export function attributionLines(parts: readonly (string | null | undefined)[]):
     .map((part) => (part ?? '').trim())
     .filter((part, index, all) => part !== '' && all.indexOf(part) === index);
   return cleaned.filter((line) => !cleaned.some((other) => other !== line && other.includes(line)));
+}
+
+/** One credit: legal text, and the parts of it that link to their source. */
+export interface Credit {
+  text: string;
+  links: readonly AttributionLink[];
+}
+
+/**
+ * The credits to show, most specific first, without repeats (the rule of
+ * `attributionLines`), each with the links that belong to its text.
+ */
+export function attributionCredits(
+  parts: readonly (
+    | { attribution?: string | null | undefined; links?: readonly AttributionLink[] | undefined }
+    | null
+    | undefined
+  )[],
+): Credit[] {
+  const links = parts.flatMap((part) => part?.links ?? []);
+  return attributionLines(parts.map((part) => part?.attribution)).map((text) => ({
+    text,
+    links: links.filter(
+      (link, index) =>
+        text.includes(link.text) &&
+        links.findIndex((other) => other.text === link.text && other.url === link.url) === index,
+    ),
+  }));
+}
+
+export interface CreditSegment {
+  text: string;
+  /** Set when this part of the credit is a link. */
+  url?: string;
+}
+
+/**
+ * Cut a credit text into plain and linked parts. Each link's text is linked
+ * where it first occurs; where two would overlap, the earlier (then the
+ * longer) one wins. Joined back together the segments are exactly `text`.
+ */
+export function creditSegments(text: string, links: readonly AttributionLink[]): CreditSegment[] {
+  const found = links
+    .map((link) => ({ link, at: text.indexOf(link.text) }))
+    .filter((entry) => entry.at >= 0 && entry.link.text !== '')
+    .sort((a, b) => a.at - b.at || b.link.text.length - a.link.text.length);
+  const segments: CreditSegment[] = [];
+  let position = 0;
+  for (const { link, at } of found) {
+    if (at < position) continue;
+    if (at > position) segments.push({ text: text.slice(position, at) });
+    segments.push({ text: link.text, url: link.url });
+    position = at + link.text.length;
+  }
+  if (position < text.length) segments.push({ text: text.slice(position) });
+  return segments;
 }

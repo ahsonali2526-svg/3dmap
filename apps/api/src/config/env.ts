@@ -12,6 +12,19 @@ import {
   type EnvSource,
 } from '@pk3d/shared/env';
 
+/** A whole number within bounds; blank means "not set". */
+function optionalInteger(options: { min: number; max: number }) {
+  return z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.coerce
+      .number({ error: 'must be a number' })
+      .int({ error: 'must be a whole number' })
+      .min(options.min, { error: `must be at least ${options.min}` })
+      .max(options.max, { error: `must be at most ${options.max}` })
+      .optional(),
+  );
+}
+
 const TRUE_WORDS = ['true', '1', 'yes', 'on'] as const;
 const FALSE_WORDS = ['false', '0', 'no', 'off'] as const;
 
@@ -70,6 +83,15 @@ export const apiServerEnvSchema = z
     TILES_URL: optionalUrlWithProtocol(['http', 'https']),
     /** Satellite imagery tiles per minute per signed-in user. */
     IMAGERY_RATE_LIMIT_PER_MINUTE: integer({ min: 1, max: 100_000, fallback: 1_200 }),
+    /**
+     * The satellite proxy's spending limits, in tiles (every provider bills
+     * per tile). Blank: derived from the chosen provider's free allowance
+     * (month = 90 % of it, day = month / 15, one user = day / 4). 0 fetches
+     * nothing. See `providers/satellite/budget.ts`.
+     */
+    IMAGERY_TILES_PER_MONTH: optionalInteger({ min: 0, max: 1_000_000_000 }),
+    IMAGERY_TILES_PER_DAY: optionalInteger({ min: 0, max: 1_000_000_000 }),
+    IMAGERY_TILES_PER_USER_PER_DAY: optionalInteger({ min: 0, max: 1_000_000_000 }),
   })
   .superRefine(rejectPlaceholderSecrets)
   .superRefine((env, ctx) => {

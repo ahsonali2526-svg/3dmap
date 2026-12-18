@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Step 3: derived rasters used by every later step (re-run is skipped when outputs exist).
 
+Every output is written under a temporary name and renamed when complete, so "the file
+exists" really means "the file is finished": an interrupted run is simply run again.
+
 * work/glo30_k{4,5,6}.npy : GLO-30 mosaic averaged to 16, 32 and 64 arc-seconds.
 * work/world_ortho.npy    : world orthometric height, 16384 x 8192 (0.022 degrees):
     Terrarium zoom-6 tiles (Web Mercator) resampled to geographic; open sea (outside
@@ -25,6 +28,7 @@ from scipy import ndimage
 
 import config as C
 import dem
+from lib import atomic_save_npy
 
 
 def pool2(a: np.ndarray) -> np.ndarray:
@@ -41,7 +45,7 @@ def build_coarse() -> None:
     a = np.pad(a, ((0, -a.shape[0] % 8), (0, -a.shape[1] % 8)), mode="edge")
     for k in (4, 5, 6):
         a = pool2(a)
-        np.save(dem.COARSE_NPY[k], a)
+        atomic_save_npy(dem.COARSE_NPY[k], a)
         print(f"  level {k}: {a.shape}", flush=True)
 
 
@@ -58,7 +62,7 @@ def build_water() -> None:
                 a[ty * 450 : (ty + 1) * 450, tx * 450 : (tx + 1) * 450] = dem._pool((ds.read(1) > 0).astype(np.float32), 8)
     a = np.pad(a, ((0, -a.shape[0] % 8), (0, -a.shape[1] % 8)), mode="edge")
     for k in (3, 4, 5, 6):
-        np.save(dem.WATER_NPY[k], np.round(a * 255).astype(np.uint8))
+        atomic_save_npy(dem.WATER_NPY[k], np.round(a * 255).astype(np.uint8))
         if k < 6:
             a = pool2(a)
 
@@ -131,8 +135,8 @@ def build_world() -> None:
     g = dem.glo30_ortho(lon2, lat2, 6)
     world[r0:r1, c0:c1] = (w * g + (1 - w) * world[r0:r1, c0:c1]).astype(np.float32)
     # Inside the GLO-30 extent the sea is where GLO-30 says so (exactly 0 m), not Natural Earth.
-    np.save(dem.WORLD_NPY, world.astype(np.float32))
-    np.save(land_p, mask)
+    atomic_save_npy(dem.WORLD_NPY, world.astype(np.float32))
+    atomic_save_npy(land_p, mask)
     print(f"world raster: min {world.min():.0f} m, max {world.max():.0f} m", flush=True)
 
 

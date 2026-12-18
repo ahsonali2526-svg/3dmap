@@ -94,6 +94,34 @@ describe('MapPage', () => {
     ]);
   });
 
+  it('links the credits the licences want linked: OpenStreetMap to its copyright page, OpenMapTiles to its site', async () => {
+    await openMap('/#b=streets');
+    const credits = screen.getByRole('group', { name: 'Map data credits' });
+    const linksIn = (scope: HTMLElement) =>
+      within(scope)
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]);
+    const expected = [
+      ['© OpenMapTiles', 'https://openmaptiles.org/'],
+      ['© OpenStreetMap contributors', 'https://www.openstreetmap.org/copyright'],
+    ];
+
+    // In the line that is always on screen ...
+    const line = within(credits).getByTestId('map-attribution-line');
+    expect(linksIn(line)).toEqual(expected);
+    for (const link of within(line).getAllByRole('link')) {
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link.getAttribute('rel')).toContain('noopener');
+      // A link inside a button could not be followed.
+      expect(link.closest('button')).toBeNull();
+    }
+    // ... and in the full list.
+    await userEvent
+      .setup()
+      .click(within(credits).getByRole('button', { name: 'Show all credits' }));
+    expect(linksIn(within(credits).getByRole('list'))).toEqual(expected);
+  });
+
   it('restores camera, basemap and exaggeration from the link', async () => {
     const { fake, router } = await openMap('/#v=74.3436,31.5497,9000,20,-40&b=dark&x=2.5');
     expect(fake.options.initialView).toEqual({

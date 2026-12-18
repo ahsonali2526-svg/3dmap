@@ -1,6 +1,10 @@
 {
-  "version": "fixture-region261207-d258c68f",
-  "tiles": "/tiles/basemap/{version}/{style}/{z}/{x}/{y}{scale}.png",
+  "version": "000000000000",
+  "tiles": "/tiles/basemap/{version}/{style}/{z}/{x}/{y}{scale}.webp",
+  "formats": [
+    "webp",
+    "png"
+  ],
   "styles": [
     "streets",
     "dark"
@@ -25,16 +29,29 @@
       38.5
     ],
     "dataBbox": [
-      59,
-      22,
-      80,
-      39
+      59.0,
+      22.0,
+      80.0,
+      39.0
     ],
     "vectorMaxzoom": 14
   },
   "attribution": {
     "text": "© OpenMapTiles © OpenStreetMap contributors",
-    "html": "<a href=\"https://openmaptiles.org/\" target=\"_blank\" rel=\"noopener\">© OpenMapTiles</a> <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener\">© OpenStreetMap contributors</a>",
+    "links": [
+      {
+        "text": "© OpenMapTiles",
+        "url": "https://openmaptiles.org/"
+      },
+      {
+        "text": "© OpenStreetMap contributors",
+        "url": "https://www.openstreetmap.org/copyright"
+      },
+      {
+        "text": "Natural Earth",
+        "url": "https://www.naturalearthdata.com/"
+      }
+    ],
     "lowZoomNote": "Coastline, borders and lakes below zoom 8: Made with Natural Earth"
   },
   "labels": {
@@ -45,9 +62,10 @@
   },
   "data": {
     "osmTimestamp": "2026-12-07",
+    "osmFile": "region261207",
     "pmtilesBytes": 1174649633,
-    "built": "2026-12-15T12:37:44Z"
+    "built": "2026-12-16T04:53:19Z"
   },
   "fixture": true,
-  "note": "TEST FIXTURE for the end-to-end tests (e2e/fixtures). A tiny cut-out of the real tiles; not for any other use. Vector data: world to zoom 2, plus one box in Karachi (67.00,24.85,67.02,24.87) at zoom 8-9; deeper zooms are drawn from those."
+  "note": "TEST FIXTURE for the end-to-end tests (e2e/fixtures). A tiny cut-out of the real tiles; not for any other use. Vector data: world to zoom 2, plus one box in Karachi (67.00,24.85,67.02,24.87) at zoom 8-9; deeper zooms are drawn from those. \"version\" here is a placeholder: e2e/scripts/prepare-mapdata.mjs writes the real fingerprint when it assembles the data directory."
 }

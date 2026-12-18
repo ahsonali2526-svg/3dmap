@@ -37,6 +37,15 @@ export interface SatelliteService {
   enabled: boolean;
   /** Why it is off; `null` when it is on. */
   reason: FeatureDisabledReason | null;
+  /** The chosen provider, when one is chosen and has a key (on, or off for its terms). */
+  provider: SatelliteProvider | null;
+  /**
+   * What the operator must know about the chosen provider: what was and was
+   * not verified, and terms this build does not meet. `null` without a provider and key.
+   */
+  note: string | null;
+  /** Free tiles per month on the chosen provider's plan; `null` when off. */
+  freeTilesPerMonth: number | null;
   /** `null` when off. Safe to send to a browser. */
   describe: () => SatelliteDescription | null;
   /**
@@ -90,6 +99,8 @@ export function createSatelliteService(
       ? keys.GOOGLE_MAPS_API_KEY
       : keys.SATELLITE_API_KEY;
 
+  const doFetch: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
+
   if (!status.enabled || provider === undefined || key === undefined) {
     // "No key" is the answer whenever no key is there, with or without a
     // provider chosen; "not configured" is left for a key without a provider.
@@ -97,15 +108,26 @@ export function createSatelliteService(
       (key ?? keys.SATELLITE_API_KEY ?? '').trim() === ''
         ? 'missing_key'
         : (status.reason ?? 'missing_key');
+    // A provider with a key that stays off for its terms: the adapter is
+    // built only to read what it says about itself. It is never asked for a tile.
+    const blocked =
+      reason === 'terms_not_met' && provider !== undefined && key !== undefined
+        ? SATELLITE_ADAPTERS[provider]({ key, fetch: doFetch })
+        : null;
     return {
       enabled: false,
       reason,
+      provider: blocked === null ? null : blocked.id,
+      note:
+        blocked === null
+          ? null
+          : `${blocked.verification} This provider stays off until SATELLITE_ALLOW_UNVERIFIED=true is set on the server.`,
+      freeTilesPerMonth: null,
       describe: () => null,
       fetchTile: () => Promise.reject(featureDisabled('satellite_imagery', reason)),
     };
   }
 
-  const doFetch: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
   const adapterOptions: AdapterOptions = {
     key,
     fetch: doFetch,
@@ -144,6 +166,9 @@ export function createSatelliteService(
   return {
     enabled: true,
     reason: null,
+    provider,
+    note: adapter.verification,
+    freeTilesPerMonth: adapter.freeTilesPerMonth,
     describe: () => ({
       provider,
       attribution: adapter.attribution,

@@ -93,6 +93,57 @@ describe('KeysPage', () => {
     expect(mapillary).toHaveTextContent('MAPILLARY_ACCESS_TOKEN');
   });
 
+  it('a provider that is off for its terms: no "add a key", the reason, the override variable and the note', async () => {
+    stubStatus(
+      ok([
+        {
+          ...featureDisabled('satellite_imagery', 'terms_not_met'),
+          note: 'Google also requires its logo, which is NOT implemented. This provider stays off until SATELLITE_ALLOW_UNVERIFIED=true is set on the server.',
+        },
+      ]),
+    );
+    renderApp(<KeysPage />);
+
+    const card = (await screen.findByRole('heading', { name: 'Satellite imagery' })).closest('li');
+    expect(card).toHaveTextContent('Off: provider terms');
+    expect(card).not.toHaveTextContent('Add a key to enable');
+    expect(card).toHaveTextContent("this build does not meet this provider's terms");
+    expect(card).toHaveTextContent('SATELLITE_ALLOW_UNVERIFIED');
+    expect(card).not.toHaveTextContent('SATELLITE_API_KEY');
+    expect(screen.getByTestId('provider-note')).toHaveTextContent(
+      'About this provider: Google also requires its logo',
+    );
+  });
+
+  it('shows the satellite tile budget counters, and says when a budget is spent', async () => {
+    stubStatus(
+      ok([
+        {
+          ...featureEnabled('satellite_imagery'),
+          note: 'Not run against the live service.',
+          usage: {
+            day: { used: 6000, limit: 6000 },
+            month: { used: 41234, limit: 90000 },
+            perUserPerDay: 1500,
+          },
+        },
+        featureEnabled('assistant'),
+      ]),
+    );
+    renderApp(<KeysPage />);
+
+    const usage = await screen.findByTestId('imagery-usage');
+    expect(usage).toHaveTextContent('Tiles fetched (each one is billed by the provider)');
+    expect(usage).toHaveTextContent('Today (UTC)6,000 of 6,000Budget spent');
+    expect(usage).toHaveTextContent('This month (UTC)41,234 of 90,000');
+    expect(usage).toHaveTextContent('one person may fetch 1,500 tiles a day');
+    expect(screen.getByTestId('provider-note')).toHaveTextContent(
+      'Not run against the live service.',
+    );
+    // Only the metered service has counters.
+    expect(screen.getAllByTestId('imagery-usage')).toHaveLength(1);
+  });
+
   it('shows the server error and recovers on retry', async () => {
     const user = userEvent.setup();
     const fetchMock = stubStatus(

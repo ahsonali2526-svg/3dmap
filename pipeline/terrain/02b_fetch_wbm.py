@@ -12,7 +12,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import config as C
-from lib import append_source, download, sha256_text
+from lib import append_source, atomic_write_text, download, sha256_text
 
 
 def main() -> int:
@@ -25,7 +25,7 @@ def main() -> int:
     with ThreadPoolExecutor(8) as pool:
         res = dict(pool.map(one, manifest))
     text = json.dumps({k: {"size": v["size"], "etag_md5": v["etag"]} for k, v in sorted(res.items())}, indent=1)
-    (C.GLO30_DIR / "wbm" / "manifest.json").write_text(text)
+    atomic_write_text(C.GLO30_DIR / "wbm" / "manifest.json", text)
     total = sum(v["size"] for v in res.values())
     print(f"OK: {len(res)} WBM tiles, {total / 1e6:.1f} MB")
     append_source(
@@ -35,6 +35,7 @@ def main() -> int:
         url=C.GLO30_BASE,
         licence="Copernicus DEM GLO-30 Public licence (free, attribution required)",
         checksum="sha256(wbm/manifest.json of per-file MD5)=" + sha256_text(text),
+        fetched=any(v["fetched"] for v in res.values()),
     )
     return 0
 

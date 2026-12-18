@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import type {
-  BasemapConfig,
-  Bounds,
-  MapConfigResponse,
-  TerrainConfig,
+import {
+  attributionLinkSchema,
+  type BasemapConfig,
+  type Bounds,
+  type MapConfigResponse,
+  type TerrainConfig,
 } from '@pk3d/shared/contracts/map';
 import type { SatelliteService } from '../../providers/satellite/service';
 import type { FetchLike } from '../../providers/satellite/types';
@@ -54,7 +55,9 @@ const reliefJsonSchema = z.object({
 });
 
 const manifestSchema = z.object({
-  version: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
+  // The fingerprint of the styles and data (infra/tiles/fingerprint.mjs): the
+  // only form of version the tile service accepts in an address.
+  version: z.string().regex(/^[0-9a-f]{12}$/),
   styles: z.array(z.string()),
   minzoom: z.number().int().min(0).max(24),
   maxzoom: z.number().int().min(0).max(24),
@@ -64,6 +67,17 @@ const manifestSchema = z.object({
   attribution: z.object({
     text: z.string().max(1000),
     lowZoomNote: z.string().max(500).optional(),
+    // A link that does not pass the contract's check is dropped, not fatal.
+    links: z
+      .array(z.unknown())
+      .max(32)
+      .optional()
+      .transform((links) =>
+        (links ?? []).flatMap((link) => {
+          const parsed = attributionLinkSchema.safeParse(link);
+          return parsed.success ? [parsed.data] : [];
+        }),
+      ),
   }),
 });
 
@@ -245,6 +259,12 @@ export function createMapConfigService(options: MapConfigServiceOptions): MapCon
             signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
           });
           await drain(probe);
+          if (probe.status === 404) {
+            // The renderer answers only for the fingerprint of the files it has loaded.
+            throw new Error(
+              `the tile service does not hold version ${manifest.version}: the renderer is still restarting, or the manifest is older than the styles or data (run "bash pipeline/osm/06-manifest.sh")`,
+            );
+          }
           if (!probe.ok) throw new Error(`answered ${probe.status}`);
         } catch (error) {
           problem('basemap', `tile service cannot draw "${id}": ${describe(error)}`);
@@ -261,6 +281,9 @@ export function createMapConfigService(options: MapConfigServiceOptions): MapCon
             ? { worldMaxZoom: worldMax, detailBounds: detail }
             : {};
         const note = manifest.attribution.lowZoomNote;
+        const attribution =
+          note === undefined ? manifest.attribution.text : `${manifest.attribution.text}. ${note}`;
+        const links = manifest.attribution.links.filter((link) => attribution.includes(link.text));
         return {
           id,
           available: true,
@@ -270,10 +293,8 @@ export function createMapConfigService(options: MapConfigServiceOptions): MapCon
           retinaUrlTemplate: `${base}/{z}/{x}/{y}@2x.webp`,
           minZoom: manifest.minzoom,
           maxZoom: manifest.maxzoom,
-          attribution:
-            note === undefined
-              ? manifest.attribution.text
-              : `${manifest.attribution.text}. ${note}`,
+          attribution,
+          ...(links.length > 0 ? { attributionLinks: links } : {}),
           tileSize: manifest.tileSize,
           ...regional,
         };
@@ -286,8 +307,17 @@ export function createMapConfigService(options: MapConfigServiceOptions): MapCon
     return {
       id: 'satellite',
       available: info !== null,
-      // The contract has one word for "needs a key", whether the key or the provider choice is missing.
-      ...(info === null ? { reason: 'missing_key' as const } : {}),
+      // The contract has one word for "needs a key", whether the key or the
+      // provider choice is missing, and another for a provider that has its
+      // key but stays off because this build does not meet its terms.
+      ...(info === null
+        ? {
+            reason:
+              satellite.reason === 'terms_not_met'
+                ? ('provider_terms' as const)
+                : ('missing_key' as const),
+          }
+        : {}),
       urlTemplate: '/api/imagery/satellite/{z}/{x}/{y}',
       minZoom: 0,
       maxZoom: info?.maxZoom ?? 0,

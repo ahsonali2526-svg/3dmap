@@ -16,6 +16,7 @@ import numpy as np
 
 import config as C
 import dem
+from lib import atomic_write_text
 
 
 def grid(west: float, south: float, east: float, north: float, step: float) -> dict:
@@ -35,7 +36,7 @@ def main() -> int:
     }
     C.OUT_MESH.mkdir(parents=True, exist_ok=True)
     p = C.OUT_MESH / "geoid.json"
-    p.write_text(json.dumps(out, separators=(",", ":")))
+    atomic_write_text(p, json.dumps(out, separators=(",", ":")))
     print(f"{p}: {p.stat().st_size / 1e3:.0f} kB")
     return 0
 

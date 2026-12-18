@@ -22,9 +22,12 @@ if [ ! -x "$TOOLS/pmtiles/pmtiles" ]; then
   fetch "https://github.com/protomaps/go-pmtiles/releases/download/v$PMTILES_VERSION/go-pmtiles_${PMTILES_VERSION}_Linux_$(uname -m).tar.gz" "$TOOLS/go-pmtiles.tar.gz"
   mkdir -p "$TOOLS/pmtiles" && tar xzf "$TOOLS/go-pmtiles.tar.gz" -C "$TOOLS/pmtiles"
 fi
-if [ ! -x "$TOOLS/venv/bin/python" ]; then
-  python3 -m venv "$TOOLS/venv"
+# Stamp written only after pip has finished (see pipeline/terrain/run_all.sh).
+VENV_WANT="$(sha256 "$HERE/requirements.txt")"
+if [ "$(cat "$TOOLS/venv/.pk3d-installed" 2>/dev/null || true)" != "$VENV_WANT" ]; then
+  [ -x "$TOOLS/venv/bin/python" ] || python3 -m venv "$TOOLS/venv"
   "$TOOLS/venv/bin/pip" -q install -r "$HERE/requirements.txt"
+  printf '%s\n' "$VENV_WANT" > "$TOOLS/venv/.pk3d-installed"
 fi
 command -v osmium >/dev/null || { log "osmium-tool is missing: apt-get install osmium-tool"; exit 1; }
 

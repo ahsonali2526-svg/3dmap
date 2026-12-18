@@ -81,7 +81,7 @@ export type FlyToTarget =
   { kind: 'bounds'; bounds: BoundsTuple } | { kind: 'view'; view: CameraView };
 
 export interface FlyToOptions {
-  /** Seconds. 0 jumps. Default 1.2. */
+  /** Seconds. 0 jumps. Default 1.2. Always a jump for people who asked their system to reduce motion. */
   duration?: number;
 }
 
@@ -182,7 +182,14 @@ export interface MapEngine {
   zoomBy(factor: number): void;
   /** Turn to a compass heading around the point at the screen centre. Animated. */
   rotateTo(heading: number): void;
-  /** Tilt to a pitch (-90 straight down) around the point at the screen centre. Animated. */
+  /**
+   * Tilt to a pitch (-90 straight down) around the point at the screen centre. Animated.
+   *
+   * This and the three methods around it need a surface point at the screen
+   * centre. When the centre shows sky they still act, on the camera where it
+   * stands: it turns in place, slides over the ground below it, or changes
+   * its height above that ground. No control is ever dead.
+   */
   tiltTo(pitch: number): void;
   /** Turn and tilt around the point at the screen centre by these amounts, immediately (for dragging). */
   orbitBy(deltaHeading: number, deltaPitch: number): void;

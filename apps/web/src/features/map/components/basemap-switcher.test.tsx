@@ -44,6 +44,29 @@ describe('BasemapSwitcher', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it('shows Satellite disabled for the provider terms (the key is there) and points at the keys page', () => {
+    const config = mockMapConfig();
+    renderApp(
+      <BasemapSwitcher
+        config={{
+          ...config,
+          basemaps: config.basemaps.map((basemap) =>
+            basemap.id === 'satellite'
+              ? { ...basemap, reason: 'provider_terms' as const }
+              : basemap,
+          ),
+        }}
+        activeId="terrain"
+        onSelect={vi.fn()}
+      />,
+    );
+    const satellite = screen.getByRole('radio', { name: 'Satellite' });
+    expect(satellite).toBeDisabled();
+    expect(satellite).toHaveAccessibleDescription('Not enabled: provider terms');
+    expect(item('satellite')).not.toHaveTextContent('Add a key to enable');
+    expect(within(item('satellite')).getByRole('link')).toHaveAttribute('href', '/settings/keys');
+  });
+
   it('never requests imagery for a basemap that is switched off', () => {
     renderApp(<BasemapSwitcher config={mockMapConfig()} activeId="terrain" onSelect={vi.fn()} />);
     const sources = [...document.querySelectorAll('img')].map((image) => image.getAttribute('src'));

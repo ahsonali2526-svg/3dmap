@@ -6,6 +6,7 @@ import type { AppContext } from '../../context';
 import { AppError } from '../../errors';
 import { clientRateLimitKey } from '../../lib/client-key';
 import { authOf, requireSession } from '../../plugins/auth';
+import type { BudgetScope } from '../../providers/satellite/budget';
 import { SATELLITE_ABSOLUTE_MAX_ZOOM } from '../../providers/satellite/service';
 
 /** Digits only: "1e3", "+5", " 7" and "0x10" are not tile numbers. */
@@ -27,6 +28,14 @@ const tileParamsSchema = z
     path: ['x'],
   });
 
+const BUDGET_MESSAGES: Record<BudgetScope, string> = {
+  user_day:
+    'You have used your share of satellite imagery for today. Other basemaps are not affected.',
+  day: "This server's satellite imagery budget for today is spent. Other basemaps are not affected.",
+  month:
+    "This server's satellite imagery budget for this month is spent. Other basemaps are not affected.",
+};
+
 /** Unauthenticated callers share this multiple of the per-user allowance per address. */
 const ADDRESS_LIMIT_FACTOR = 4;
 
@@ -36,7 +45,8 @@ const ADDRESS_LIMIT_FACTOR = 4;
  * A pass-through to the configured provider (SATELLITE_PROVIDER). The key is
  * added here and never leaves the server; tiles are streamed, not stored.
  * Order of checks: address rate limit, session (401), per-user rate limit
- * (429), provider key (503 `feature_disabled`), then the provider.
+ * (429), the server's tile budget (429: per user per day, all users per day
+ * and per month), provider key (503 `feature_disabled`), then the provider.
  */
 export const imageryRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = async (
   app,
@@ -73,6 +83,21 @@ export const imageryRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = asy
     }
   };
 
+  // The spending limit, after the per-minute limit: counted only for requests
+  // that are about to cost a tile.
+  const budgetLimit: preHandlerAsyncHookHandler = async (request, reply) => {
+    const budget = context.imageryBudget;
+    if (budget === null) return;
+    const decision = await budget.take(authOf(request).user.id);
+    if (decision.allowed) return;
+    // A day at most: a browser tab does not need to know about next month.
+    const retryAfter = Math.min(decision.retryAfterSeconds, 86_400);
+    void reply.header('retry-after', retryAfter);
+    throw Object.assign(new AppError('rate_limited', BUDGET_MESSAGES[decision.scope]), {
+      retryAfterSeconds: retryAfter,
+    });
+  };
+
   app.get(
     '/api/imagery/satellite/:z/:x/:y',
     {
@@ -86,7 +111,7 @@ export const imageryRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = asy
           errorResponseBuilder: (_request, limit) => rateLimited(limit.after, limit.ttl),
         },
       },
-      preHandler: [requireSession, perUserLimit],
+      preHandler: [requireSession, perUserLimit, budgetLimit],
       schema: {
         tags: ['map'],
         summary:

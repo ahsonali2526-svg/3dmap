@@ -246,3 +246,183 @@ describe.skipIf(!hasServices)(
     });
   },
 );
+
+describe.skipIf(!hasServices)('satellite imagery: the tile budget', () => {
+  let t: TestApp;
+  let cookie: string;
+  let provider: Server;
+  let providerRequests = 0;
+
+  beforeAll(async () => {
+    provider = createServer((_request, response) => {
+      providerRequests += 1;
+      response.writeHead(200, { 'content-type': 'image/jpeg' });
+      response.end(JPEG);
+    });
+    await new Promise<void>((done) => provider.listen(0, '127.0.0.1', done));
+    t = await createTestApp({
+      valkeyDb: 12,
+      env: {
+        SATELLITE_PROVIDER: 'esri',
+        SATELLITE_API_KEY: KEY,
+        // Far above what this test asks for: only the budget may stop it.
+        IMAGERY_RATE_LIMIT_PER_MINUTE: '1000',
+        IMAGERY_TILES_PER_USER_PER_DAY: '3',
+        IMAGERY_TILES_PER_DAY: '5',
+        IMAGERY_TILES_PER_MONTH: '100',
+      },
+      satelliteEndpoint: `http://127.0.0.1:${(provider.address() as AddressInfo).port}`,
+    });
+    cookie = await signIn(t.app, ADMIN);
+  });
+  afterAll(async () => {
+    await t.close();
+    provider.closeAllConnections();
+    await new Promise((done) => provider.close(done));
+  });
+
+  const tile = (n: number): string => `/api/imagery/satellite/6/${n}/1`;
+
+  async function addUser(email: string): Promise<string> {
+    const created = await t.app.inject({
+      method: 'POST',
+      url: '/api/admin/users',
+      headers: { cookie, origin: 'http://localhost:5173' },
+      payload: { name: email, email, password: 'a long password 123', role: 'viewer' },
+    });
+    expect(created.statusCode).toBe(201);
+    return signIn(t.app, { email, password: 'a long password 123' });
+  }
+
+  it("one user's daily share: the tile after it is 429 and the provider is not asked", async () => {
+    for (let n = 0; n < 3; n += 1) expect((await get(t.app, tile(n), cookie)).statusCode).toBe(200);
+    expect(providerRequests).toBe(3);
+
+    const refused = await get(t.app, tile(3), cookie);
+    expect(refused.statusCode).toBe(429);
+    const body = apiErrorSchema.parse(refused.json());
+    expect(body.code).toBe('rate_limited');
+    expect(body.message).toContain('your share of satellite imagery for today');
+    const retryAfter = Number(refused.headers['retry-after']);
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(86_400);
+    expect(providerRequests).toBe(3);
+  });
+
+  it("the server's daily budget stops everyone, whoever they are", async () => {
+    const second = await addUser('budget-second@example.org');
+    expect((await get(t.app, tile(10), second)).statusCode).toBe(200);
+    expect((await get(t.app, tile(11), second)).statusCode).toBe(200);
+    // 3 + 2 = the daily budget of 5; this user still has one of their own 3 left.
+    const refused = await get(t.app, tile(12), second);
+    expect(refused.statusCode).toBe(429);
+    expect(apiErrorSchema.parse(refused.json()).message).toContain('budget for today is spent');
+
+    const third = await addUser('budget-third@example.org');
+    expect((await get(t.app, tile(20), third)).statusCode).toBe(429);
+    expect(providerRequests).toBe(5);
+  });
+
+  it('a refused request is not counted, and the counters are on the provider status', async () => {
+    const response = await get(t.app, '/api/providers/status', cookie);
+    expect(response.statusCode).toBe(200);
+    const satellite = response
+      .json<{ providers: { id: string; usage?: unknown; note?: string }[] }>()
+      .providers.find((entry) => entry.id === 'satellite_imagery');
+    expect(satellite?.usage).toEqual({
+      day: { used: 5, limit: 5 },
+      month: { used: 5, limit: 100 },
+      perUserPerDay: 3,
+    });
+    // What is known about the provider is said on the same page.
+    expect(satellite?.note).toContain('Not run against the live service');
+  });
+
+  it('the counters live in Valkey, not in the process, and expire by themselves', async () => {
+    // The admin and the second user (the third was never counted), the day, the month.
+    const keys = await t.valkey.keys('pk3d:imagery-budget:esri:*');
+    expect(keys).toHaveLength(4);
+    for (const key of keys) expect(await t.valkey.ttl(key)).toBeGreaterThan(0);
+  });
+});
+
+describe.skipIf(!hasServices)('satellite imagery: budget 0 is the kill switch', () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await createTestApp({
+      valkeyDb: 13,
+      env: {
+        SATELLITE_PROVIDER: 'esri',
+        SATELLITE_API_KEY: KEY,
+        IMAGERY_TILES_PER_MONTH: '0',
+      },
+      // Nothing listens here: a request that got through would be a 502.
+      satelliteEndpoint: 'http://127.0.0.1:9',
+    });
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it('fetches nothing', async () => {
+    const response = await get(t.app, TILE, await signIn(t.app, ADMIN));
+    expect(response.statusCode).toBe(429);
+    expect(apiErrorSchema.parse(response.json()).message).toContain('budget');
+  });
+});
+
+describe.skipIf(!hasServices)(
+  'a provider whose terms this build does not meet stays off, key or no key',
+  () => {
+    let t: TestApp;
+    let cookie: string;
+    let emptyDir: string;
+    beforeAll(async () => {
+      emptyDir = await mkdtemp(join(tmpdir(), 'pk3d-nodata-'));
+      t = await createTestApp({
+        valkeyDb: 14,
+        // What an operator does who added a Google key for a later phase.
+        env: { SATELLITE_PROVIDER: 'google', GOOGLE_MAPS_API_KEY: KEY, MAP_DATA_DIR: emptyDir },
+        satelliteEndpoint: 'http://127.0.0.1:9',
+      });
+      cookie = await signIn(t.app, ADMIN);
+    });
+    afterAll(async () => {
+      await t.close();
+      await rm(emptyDir, { recursive: true, force: true });
+    });
+
+    it('the map config lists Satellite as off, for the provider terms and not for a missing key', async () => {
+      const config = mapConfigResponseSchema.parse(
+        (await get(t.app, '/api/map/config', cookie)).json(),
+      );
+      expect(config.basemaps.find((basemap) => basemap.id === 'satellite')).toMatchObject({
+        available: false,
+        reason: 'provider_terms',
+      });
+    });
+
+    it('the tile route answers 503 feature_disabled, reason terms_not_met', async () => {
+      const response = await get(t.app, TILE, cookie);
+      expect(response.statusCode).toBe(503);
+      expect(apiErrorSchema.parse(response.json())).toMatchObject({
+        code: 'feature_disabled',
+        feature: 'satellite_imagery',
+        reason: 'terms_not_met',
+      });
+    });
+
+    it('the provider status says what is not met and how the operator overrides it', async () => {
+      const status = (await get(t.app, '/api/providers/status', cookie)).json<{
+        providers: { id: string; enabled: boolean; reason: string | null; note?: string }[];
+      }>();
+      const satellite = status.providers.find((entry) => entry.id === 'satellite_imagery');
+      expect(satellite).toMatchObject({ enabled: false, reason: 'terms_not_met' });
+      expect(satellite?.note).toContain('logo');
+      expect(satellite?.note).toContain('SATELLITE_ALLOW_UNVERIFIED=true');
+      expect(JSON.stringify(status)).not.toContain(KEY);
+      // The Google key itself is present, so the Google Maps feature is on.
+      expect(status.providers.find((entry) => entry.id === 'google_maps')?.enabled).toBe(true);
+    });
+  },
+);

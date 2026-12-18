@@ -1,0 +1,619 @@
+{
+  "a1-k2-baltoro-x1": {
+    "link": "#v=76.36559,35.41528,20333,20,-22&b=terrain",
+    "centre": "35.74821° N, 76.51427° E",
+    "elevation": "4,584 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "a2-k2-summit-x1": {
+    "link": "#v=76.56091,35.66375,15034,350,-18&b=terrain",
+    "centre": "35.87195° N, 76.51580° E",
+    "elevation": "7,479 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "a3-hunza-rakaposhi-x1": {
+    "link": "#v=74.74569,36.52848,10625,200,-14&b=terrain",
+    "centre": "36.39820° N, 74.68704° E",
+    "elevation": "6,835 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "a4-nanga-parbat-x1": {
+    "link": "#v=74.50201,35.64136,19833,170,-18&b=terrain",
+    "centre": "35.27587° N, 74.58059° E",
+    "elevation": "6,595 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "a1-k2-baltoro-x2": {
+    "link": "#v=76.32874,35.33310,28867,20,-22&b=terrain&x=2",
+    "centre": "35.71452° N, 76.49901° E",
+    "elevation": "5,456 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "a2-k2-summit-x2": {
+    "link": "#v=76.57519,35.59812,24445,350,-18&b=terrain&x=2",
+    "centre": "35.87091° N, 76.51609° E",
+    "elevation": "7,272 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "a3-hunza-rakaposhi-x2": {
+    "link": "#v=74.78339,36.61203,15493,200,-14&b=terrain&x=2",
+    "centre": "36.44830° N, 74.70964° E",
+    "elevation": "5,380 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "a4-nanga-parbat-x2": {
+    "link": "#v=74.47586,35.76251,29283,170,-18&b=terrain&x=2",
+    "centre": "35.28564° N, 74.57840° E",
+    "elevation": "6,082 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "a5-peak-k2": {
+    "peak": "K2",
+    "publishedMeters": 8611,
+    "atPublishedPosition": "8,518 m above sea level",
+    "highestNearby": "8,566 m above sea level",
+    "highestNearbyAt": "35.88088° N, 76.51288° E",
+    "shortfallMeters": 45
+  },
+  "a5-peak-nanga-parbat": {
+    "peak": "Nanga Parbat",
+    "publishedMeters": 8126,
+    "atPublishedPosition": "8,011 m above sea level",
+    "highestNearby": "8,095 m above sea level",
+    "highestNearbyAt": "35.23871° N, 74.58920° E",
+    "shortfallMeters": 31
+  },
+  "a5-peak-rakaposhi": {
+    "peak": "Rakaposhi",
+    "publishedMeters": 7788,
+    "atPublishedPosition": "7,631 m above sea level",
+    "highestNearby": "7,645 m above sea level",
+    "highestNearbyAt": "36.14291° N, 74.48790° E",
+    "shortfallMeters": 143
+  },
+  "b1-sukkur-indus-tilted": {
+    "link": "#v=68.67356,27.25800,28233,20,-28&b=terrain",
+    "centre": "27.71137° N, 68.85902° E",
+    "elevation": "60 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "b2-sukkur-indus-close": {
+    "link": "#v=68.89720,27.60839,8095,340,-35&b=terrain",
+    "centre": "27.70621° N, 68.85719° E",
+    "elevation": "68 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "b3-sukkur-indus-x4": {
+    "link": "#v=68.73159,27.39918,16970,20,-25&b=terrain&x=4",
+    "centre": "27.70757° N, 68.85772° E",
+    "elevation": "63 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "b4-multan-plains-tilted": {
+    "link": "#v=71.52490,29.58760,29703,0,-25&b=terrain",
+    "centre": "30.16712° N, 71.52490° E",
+    "elevation": "125 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "b5-multan-plains-low": {
+    "link": "#v=71.34525,30.00217,5318,45,-12&b=terrain",
+    "centre": "30.16080° N, 71.52794° E",
+    "elevation": "125 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "b6-indus-delta-tilted": {
+    "link": "#v=67.44624,23.53938,63093,20,-35&b=terrain",
+    "centre": "24.31237° N, 67.75335° E",
+    "elevation": "5 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "b7-indus-delta-down": {
+    "link": "#v=67.75,24.3,160000&b=terrain",
+    "centre": "24.29991° N, 67.75000° E",
+    "elevation": "6 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "b8-indus-plain-streets": {
+    "link": "#v=68.67356,27.25800,28233,20,-28&b=streets",
+    "centre": "27.71137° N, 68.85902° E",
+    "elevation": "60 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "b9-plain-elevations": [
+    {
+      "id": "sukkur",
+      "name": "Sukkur (city centre)",
+      "lon": 68.8574,
+      "lat": 27.7052,
+      "expected": "~65 m",
+      "reading": "70 m above sea level"
+    },
+    {
+      "id": "multan",
+      "name": "Multan (city centre)",
+      "lon": 71.5249,
+      "lat": 30.1575,
+      "expected": "~120 m",
+      "reading": "126 m above sea level"
+    },
+    {
+      "id": "lahore",
+      "name": "Lahore (city centre)",
+      "lon": 74.3436,
+      "lat": 31.5497,
+      "expected": "~215 m",
+      "reading": "222 m above sea level"
+    },
+    {
+      "id": "karachi-clifton",
+      "name": "Karachi coast (Clifton beach)",
+      "lon": 67.0281,
+      "lat": 24.7907,
+      "expected": "0-10 m",
+      "reading": "0 m above sea level"
+    },
+    {
+      "id": "karachi-centre",
+      "name": "Karachi (Saddar)",
+      "lon": 67.03,
+      "lat": 24.86,
+      "expected": "~10-20 m",
+      "reading": "12 m above sea level"
+    },
+    {
+      "id": "arabian-sea",
+      "name": "Arabian Sea, 30 km off Karachi",
+      "lon": 66.9,
+      "lat": 24.55,
+      "expected": "0 m",
+      "reading": "0 m above sea level"
+    },
+    {
+      "id": "islamabad",
+      "name": "Islamabad (Zero Point)",
+      "lon": 73.0651,
+      "lat": 33.6938,
+      "expected": "~540 m",
+      "reading": "544 m above sea level"
+    },
+    {
+      "id": "k2-base-camp",
+      "name": "K2 base camp",
+      "lon": 76.513,
+      "lat": 35.835,
+      "expected": "~5,100 m",
+      "reading": "4,972 m above sea level"
+    }
+  ],
+  "c01-globe": {
+    "link": "#v=69.3,28,19000000&b=terrain",
+    "centre": "27.64180° N, 69.30000° E",
+    "elevation": "62 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c02-globe-streets": {
+    "link": "#v=69.3,28,19000000&b=streets",
+    "centre": "27.64180° N, 69.30000° E",
+    "elevation": "62 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c03-home": {
+    "link": "",
+    "centre": "30.28816° N, 69.20000° E",
+    "elevation": "1,125 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c04-home-streets": {
+    "link": "#b=streets",
+    "centre": "30.28816° N, 69.20000° E",
+    "elevation": "1,125 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c05-home-dark": {
+    "link": "#b=dark",
+    "centre": "30.28816° N, 69.20000° E",
+    "elevation": "1,125 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c06-lahore-streets-city": {
+    "link": "#v=74.3436,31.5497,18000&b=streets",
+    "centre": "31.54970° N, 74.34360° E",
+    "elevation": "222 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c07-lahore-streets-street": {
+    "link": "#v=74.3142,31.588,1100&b=streets",
+    "centre": "31.58800° N, 74.31420° E",
+    "elevation": "227 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c08-lahore-streets-tilted": {
+    "link": "#v=74.30643,31.57653,1247,30,-35&b=streets",
+    "centre": "31.58842° N, 74.31445° E",
+    "elevation": "227 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c09-lahore-dark-street": {
+    "link": "#v=74.3142,31.588,1100&b=dark",
+    "centre": "31.58800° N, 74.31420° E",
+    "elevation": "227 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c10-islamabad-streets-street": {
+    "link": "#v=73.0551,33.7077,1700&b=streets",
+    "centre": "33.70770° N, 73.05510° E",
+    "elevation": "555 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c11-islamabad-dark-street": {
+    "link": "#v=73.0551,33.7077,1700&b=dark",
+    "centre": "33.70770° N, 73.05510° E",
+    "elevation": "555 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c12-islamabad-dark-tilted": {
+    "link": "#v=73.05510,33.63768,5060,0,-30&b=dark",
+    "centre": "33.70877° N, 73.05510° E",
+    "elevation": "561 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c13-islamabad-terrain-margalla": {
+    "link": "#v=73.05510,33.60494,6032,0,-20&b=terrain",
+    "centre": "33.73800° N, 73.05510° E",
+    "elevation": "722 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c14-terrain-dark-side-by-side": {
+    "link": "#v=72.79499,32.69962,85587,10,-32"
+  },
+  "c15-satellite-text": "Satellite\n\nAdd a key to enable",
+  "c15-settings-satellite-add-a-key": {
+    "link": "",
+    "centre": "30.28816° N, 69.20000° E",
+    "elevation": "1,125 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c16-satellite-link-falls-back": {
+    "notices": "",
+    "url": "http://localhost:8080/#v=73.05,33.7,40000&b=satellite"
+  },
+  "c17-urdu-map": {
+    "link": "",
+    "centre": "30.28816° N, 69.20000° E",
+    "elevation": "سطحِ سمندر سے 1,125 میٹر بلند",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c18-dir": "rtl",
+  "c18-urdu-settings": {
+    "link": "#v=76.36559,35.41528,20333,20,-22&b=terrain",
+    "centre": "35.74821° N, 76.51427° E",
+    "elevation": "سطحِ سمندر سے 4,584 میٹر بلند",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c19-urdu-streets-lahore": {
+    "link": "#v=74.3142,31.588,1100&b=streets",
+    "centre": "31.58800° N, 74.31420° E",
+    "elevation": "سطحِ سمندر سے 227 میٹر بلند",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c20-attribution-line-terrain": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. World backdrop: Terrain Tiles (Mapzen/Tilezen: ETOPO1, GMTED2010, SRTM courtesy of NOAA and the U.S. Geological Survey); made with Natural Earth.",
+  "c20-attribution-full-terrain": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. World backdrop: Terrain Tiles (Mapzen/Tilezen: ETOPO1, GMTED2010, SRTM courtesy of NOAA and the U.S. Geological Survey); made with Natural Earth.\nDrawn with CesiumJS (Apache 2.0)\nHide credits",
+  "c20-attribution-terrain": {
+    "link": "#v=71.5,30.2,900000&b=terrain",
+    "centre": "30.19706° N, 71.50000° E",
+    "elevation": "127 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c20-attribution-line-streets": "© OpenMapTiles © OpenStreetMap contributors. Coastline, borders and lakes below zoom 8: Made with Natural Earth · produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+  "c20-attribution-full-streets": "© OpenMapTiles © OpenStreetMap contributors. Coastline, borders and lakes below zoom 8: Made with Natural Earth\nproduced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved\nDrawn with CesiumJS (Apache 2.0)\nHide credits",
+  "c20-attribution-streets": {
+    "link": "#v=71.5,30.2,900000&b=streets",
+    "centre": "30.19706° N, 71.50000° E",
+    "elevation": "127 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "c21-light-theme-home": {
+    "link": "",
+    "centre": "30.28816° N, 69.20000° E",
+    "elevation": "1,125 m above sea level",
+    "quality": "medium",
+    "canvas": "2160x1266 @1.50",
+    "notices": ""
+  },
+  "d-pixel7": {
+    "device": "Pixel 7",
+    "profile": {
+      "viewport": {
+        "width": 412,
+        "height": 839
+      },
+      "deviceScaleFactor": 2.625
+    },
+    "homeStats": {
+      "quality": "low",
+      "canvas": "618x1174 @1.50"
+    },
+    "homeLayout": {
+      "window": "412x839",
+      "devicePixelRatio": 2.625,
+      "scrollsSideways": false,
+      "outside": [
+        "Skip to main content [-1,-1,0,0]"
+      ],
+      "smallerThan40px": [
+        "30.28087° N, 69.20000° E. Show 181x20",
+        "Show all credits 386x24"
+      ]
+    },
+    "homeNotices": "",
+    "panelLayout": {
+      "window": "412x839",
+      "devicePixelRatio": 2.625,
+      "scrollsSideways": false,
+      "outside": [
+        "Skip to main content [-1,-1,0,0]",
+        " [109,893,110,894]",
+        " [303,893,304,894]",
+        "Copy link to this view [16,936,396,980]"
+      ],
+      "smallerThan40px": [
+        "30.28087° N, 69.20000° E. Show 181x20",
+        "Show all credits 386x24"
+      ]
+    },
+    "karakoramLayout": {
+      "window": "412x839",
+      "devicePixelRatio": 2.625,
+      "scrollsSideways": false,
+      "outside": [
+        "Skip to main content [-1,-1,0,0]"
+      ],
+      "smallerThan40px": [
+        "35.74821° N, 76.51427° E. Show 181x20",
+        "Show all credits 386x24"
+      ]
+    },
+    "drag": {
+      "before": {
+        "lon": 74.3436,
+        "lat": 31.5497,
+        "height": 60000,
+        "heading": 0,
+        "pitch": -90
+      },
+      "after": {
+        "lon": 74.4553,
+        "lat": 31.549749,
+        "height": 60000,
+        "heading": 0,
+        "pitch": -90
+      },
+      "moved": true
+    },
+    "pinchOut": {
+      "before": 60000,
+      "after": 44030.4,
+      "zoomedIn": true
+    },
+    "twoFingerDragUp": {
+      "before": -90,
+      "after": -75.45,
+      "tilted": true
+    },
+    "tap": {
+      "source": "tap",
+      "elevation": "222 m above sea level"
+    },
+    "urduLayout": {
+      "window": "412x839",
+      "devicePixelRatio": 2.625,
+      "scrollsSideways": false,
+      "outside": [
+        "اصل مواد پر جائیں [412,-1,413,0]",
+        " [303,905,304,906]",
+        " [109,905,110,906]",
+        "اس منظر کا لنک کاپی کریں [16,947,396,991]"
+      ],
+      "smallerThan40px": [
+        "31.54970° N, 74.34360° E. درجے 181x20",
+        "تمام حوالے دکھائیں 386x24"
+      ]
+    },
+    "landscapeLayout": {
+      "window": "839x412",
+      "devicePixelRatio": 2.625,
+      "scrollsSideways": false,
+      "outside": [
+        "Skip to main content [-1,-1,0,0]"
+      ],
+      "smallerThan40px": [
+        "35.14258° N, 74.60895° E. Show 181x20",
+        "Show all credits 487x24"
+      ]
+    }
+  },
+  "d-iphone14": {
+    "device": "iPhone 14",
+    "profile": {
+      "viewport": {
+        "width": 390,
+        "height": 664
+      },
+      "deviceScaleFactor": 3
+    },
+    "homeStats": {
+      "quality": "low",
+      "canvas": "585x912 @1.50"
+    },
+    "homeLayout": {
+      "window": "390x664",
+      "devicePixelRatio": 3,
+      "scrollsSideways": false,
+      "outside": [
+        "Skip to main content [-1,-1,0,0]"
+      ],
+      "smallerThan40px": [
+        "30.28766° N, 69.20000° E. Show 181x20",
+        "Show all credits 364x24"
+      ]
+    },
+    "homeNotices": "",
+    "panelLayout": {
+      "window": "390x664",
+      "devicePixelRatio": 3,
+      "scrollsSideways": false,
+      "outside": [
+        "Skip to main content [-1,-1,0,0]",
+        "Terrain exaggeration [16,655,44,683]",
+        " [103,831,104,832]",
+        " [286,831,287,832]",
+        "Copy link to this view [16,873,374,917]"
+      ],
+      "smallerThan40px": [
+        "30.28766° N, 69.20000° E. Show 181x20",
+        "Show all credits 364x24"
+      ]
+    },
+    "karakoramLayout": {
+      "window": "390x664",
+      "devicePixelRatio": 3,
+      "scrollsSideways": false,
+      "outside": [
+        "Skip to main content [-1,-1,0,0]"
+      ],
+      "smallerThan40px": [
+        "35.74821° N, 76.51427° E. Show 181x20",
+        "Show all credits 364x24"
+      ]
+    },
+    "drag": {
+      "before": {
+        "lon": 74.3436,
+        "lat": 31.5497,
+        "height": 60000,
+        "heading": 0,
+        "pitch": -90
+      },
+      "after": {
+        "lon": 74.487403,
+        "lat": 31.549781,
+        "height": 60000,
+        "heading": 0,
+        "pitch": -90
+      },
+      "moved": true
+    },
+    "pinchOut": {
+      "before": 60000,
+      "after": 40219.7,
+      "zoomedIn": true
+    },
+    "twoFingerDragUp": {
+      "before": -90,
+      "after": -71.25,
+      "tilted": true
+    },
+    "tap": {
+      "source": "tap",
+      "elevation": "220 m above sea level"
+    },
+    "urduLayout": {
+      "window": "390x664",
+      "devicePixelRatio": 3,
+      "scrollsSideways": false,
+      "outside": [
+        "اصل مواد پر جائیں [390,-1,391,0]",
+        "زمین کے ابھار میں مبالغہ [346,662,374,690]",
+        " [286,842,287,843]",
+        " [103,842,104,843]",
+        "اس منظر کا لنک کاپی کریں [16,885,374,929]"
+      ],
+      "smallerThan40px": [
+        "31.54970° N, 74.34360° E. درجے 181x20",
+        "تمام حوالے دکھائیں 364x24"
+      ]
+    },
+    "landscapeLayout": {
+      "window": "664x390",
+      "devicePixelRatio": 3,
+      "scrollsSideways": false,
+      "outside": [
+        "Skip to main content [-1,-1,0,0]"
+      ],
+      "smallerThan40px": [
+        "35.14258° N, 74.60895° E. Show 181x20",
+        "Show all credits 382x24"
+      ]
+    }
+  }
+}

@@ -15,11 +15,33 @@ came from.
    or behind a key that has not been added does not appear here.
 3. **One row per source per retrieval.** Fetching a source again adds a row;
    older rows stay as the history of what earlier builds were made from.
-4. Assets that arrive as npm packages (fonts, so far) are recorded by package
+4. Assets that arrive as npm packages (fonts and the 3D engine) are recorded by package
    name and version; their integrity hash is the one in `pnpm-lock.yaml`.
 
-No pipeline exists yet (Phase 0), so the table holds only the fonts bundled
-with the web app. No map data, imagery, terrain or third-party API is in use.
+As of Phase 1 the table holds: the fonts bundled with the web app, the 3D
+engine and the third-party assets inside it, and everything the terrain
+(`pipeline/terrain`) and basemap (`pipeline/osm`) builds downloaded. Nothing
+else is in use: no imagery provider (Satellite is off until a key is added),
+no third-party tile server, no live feed. The "Retrieved" column is the day
+the bytes were really downloaded; running a build again on files that are
+already on disk adds no row.
+
+Two notices that must travel with the data, in full:
+
+- Copernicus DEM GLO-30: "produced using Copernicus WorldDEM-30 © DLR e.V.
+  2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under
+  COPERNICUS by the European Union and ESA; all rights reserved. The
+  organisations in charge of the Copernicus programme by law or by delegation
+  do not incur any liability for any use of the Copernicus WorldDEM-30." Both
+  sentences are in the map's credits and in the description files of the
+  terrain mesh and the relief tiles (`layer.json`, `tilejson.json`). The second
+  sentence is quoted from two redistributors of the data (Organic Maps'
+  `DATA_LICENSE.txt` and the awesome-gee-community-datasets catalogue, which
+  agree word for word); the licence PDF itself could not be fetched from the
+  build machine, so compare it with the PDF before a public launch.
+- OpenStreetMap: "© OpenStreetMap contributors", linked in the map to
+  https://www.openstreetmap.org/copyright. The data is under the Open Database
+  License 1.0; the tiles made from it are a produced work.
 
 ## Table
 
@@ -30,6 +52,7 @@ with the web app. No map data, imagery, terrain or third-party API is in use.
 | Hanken Grotesk (variable), © 2021 The Hanken Grotesk Project Authors, via `@fontsource-variable/hanken-grotesk@5.3.1`                                                                                                                                                                                 | Latin interface text                                                                                                 | https://github.com/marcologous/hanken-grotesk                                                                      | SIL Open Font License 1.1                                                                                                                                                          | 2026-12-15 | `pnpm-lock.yaml`                                                                                                                                             |
 | Space Grotesk (variable), © 2020 The Space Grotesk Project Authors, via `@fontsource-variable/space-grotesk@5.3.1`                                                                                                                                                                                    | Latin headings                                                                                                       | https://github.com/floriankarsten/space-grotesk                                                                    | SIL Open Font License 1.1                                                                                                                                                          | 2026-12-15 | `pnpm-lock.yaml`                                                                                                                                             |
 | JetBrains Mono (variable), © 2020 The JetBrains Mono Project Authors, via `@fontsource-variable/jetbrains-mono@5.3.1`                                                                                                                                                                                 | Codes, identifiers, coordinates                                                                                      | https://github.com/JetBrains/JetBrainsMono                                                                         | SIL Open Font License 1.1                                                                                                                                                          | 2026-12-15 | `pnpm-lock.yaml`                                                                                                                                             |
+| CesiumJS 1.148.1 (`cesium` npm package), © 2011-2026 CesiumJS Contributors, with its bundled third-party code and assets: star map (sky box images from NASA), Natural Earth II imagery (public domain), moon texture (JHT's Planetary Pixel Emporium), Maki icons (Mapbox), IAU2006 tables           | 3D engine; star background behind the globe                                                                          | https://github.com/CesiumGS/cesium                                                                                 | Apache License 2.0; third-party notices in the package's `LICENSE.md`, shipped as `/cesiumStatic/LICENSE.md`                                                                       | 2026-12-15 | `pnpm-lock.yaml`                                                                                                                                             |
 | EGM2008 geoid undulation grid, 2.5 arc-minute (`us_nga_egm08_25.tif`, PROJ-data; origin: US National Geospatial-Intelligence Agency)                                                                                                                                                                  | Converting GLO-30 heights from EGM2008 orthometric to WGS84 ellipsoidal                                              | https://raw.githubusercontent.com/OSGeo/PROJ-data/master/us_nga/us_nga_egm08_25.tif                                | Public domain                                                                                                                                                                      | 2026-12-15 | `sha256=4191d471eefebf24091b56dbc604353cb3b8cf8cc70e448bb9ae56a272bef17a`                                                                                    |
 | EGM96 geoid undulation grid, 15 arc-minute (`us_nga_egm96_15.tif`, PROJ-data; origin: NGA)                                                                                                                                                                                                            | Test only: independent cross-check of the EGM2008 datum shift (not in any output)                                    | https://raw.githubusercontent.com/OSGeo/PROJ-data/master/us_nga/us_nga_egm96_15.tif                                | Public domain                                                                                                                                                                      | 2026-12-15 | `sha256=db493027562c9b004d7220fa881f5603adada4e1c5029b933fa7de4547b0e78d`                                                                                    |
 | Natural Earth 1:10m physical vectors, `ne_10m_land` (made with Natural Earth)                                                                                                                                                                                                                         | Land/sea mask for the world backdrop of the Terrain basemap and the world terrain base                               | https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_land.geojson                  | Public domain                                                                                                                                                                      | 2026-12-15 | `sha256=1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416`                                                                                    |
@@ -46,14 +69,36 @@ with the web app. No map data, imagery, terrain or third-party API is in use.
 
 ## Font licence
 
-All five fonts are under the SIL Open Font License, version 1.1
-(https://openfontlicense.org). The fonts are served from our own origin as part
-of the web app; nothing is requested from a font CDN. The licence allows
-bundling and redistribution with software, provided the copyright notice and
-the licence travel with the font files: each package's `LICENSE` file is in
-`node_modules/@fontsource-variable/<font>/LICENSE`, and the notices are
-reproduced in the table above. The fonts are not sold on their own and none has
-been modified.
+All fonts are under the SIL Open Font License, version 1.1
+(https://openfontlicense.org), and are served from our own origin; nothing is
+requested from a font CDN. The licence allows bundling and redistribution with
+software, provided the copyright notice and the licence travel with the font
+files. None is sold on its own and none has been modified.
+
+- The five interface fonts (Noto Nastaliq Urdu, Noto Naskh Arabic, Hanken
+  Grotesk, Space Grotesk, JetBrains Mono) are part of the web app: each
+  package's `LICENSE` file is in
+  `node_modules/@fontsource-variable/<font>/LICENSE`, and the notices are
+  reproduced in the table above.
+- The six map-label fonts (Noto Sans Regular, Medium, SemiBold and Italic;
+  Noto Sans Arabic Regular and SemiBold) are converted to glyph ranges by
+  `pipeline/osm` and used only by the tile renderer, which draws them into the
+  Streets and Dark tiles. The licence text is beside the glyphs
+  (`data/tiles/fonts/OFL.txt`, and `e2e/fixtures/mapdata/tiles/fonts/OFL.txt`
+  for the test subset).
+
+## 3D engine and the assets inside it
+
+CesiumJS is copied into the web app at build time: its script, its web workers
+and its `Assets` folder (`dist/cesiumStatic/`, about 7 MB), together with the
+package's `LICENSE.md` (`dist/cesiumStatic/LICENSE.md`), which holds the
+Apache 2.0 text and the notices of the third-party code compiled into the
+engine. Of the bundled assets the map draws the star background
+(`Assets/Textures/SkyBox`, from NASA imagery) and reads the IAU2006 and
+approximate-terrain-height tables; the Natural Earth II picture, the moon and
+water textures and the Maki icons are shipped because the engine may request
+them, but no feature of this app uses them. The row in the table records the
+package; no Cesium ion service or default Cesium imagery is used.
 
 ## End-to-end test fixture
 

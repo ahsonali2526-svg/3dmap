@@ -122,6 +122,7 @@
       "dark": "Dark",
       "missing_key": "Add a key to enable",
       "not_built": "Not built on this server yet",
+      "provider_terms": "Not enabled: provider terms",
       "buildWith": "Build it on the server with:",
       "keysLink": "Open provider keys",
       "keysLinkFor": "Provider keys: how to enable {{name}}"
@@ -288,15 +289,26 @@
     "readOnlyBody": "Keys are set in the server's .env file and are never sent to the browser. After adding a key, restart the API server and reload this page.",
     "enabled": "Enabled",
     "addKey": "Add a key to enable",
+    "termsNotMet": "Off: provider terms",
     "setOnServer": "Set on the server:",
     "listLabel": "Provider services",
     "loadError": "Provider status could not be loaded.",
     "reasons": {
       "missing_key": "No key has been set for this service.",
       "not_configured": "This service has not been configured yet.",
-      "invalid_config": "The configuration for this service is not valid."
+      "invalid_config": "The configuration for this service is not valid.",
+      "terms_not_met": "A key is present, but this build does not meet this provider's terms, so it stays switched off. Read the note below; the variable overrides this once you have settled the terms with the provider."
     },
-    "enabledNote": "A key is present. It is checked by the provider when the service is first used."
+    "enabledNote": "A key is present. It is checked by the provider when the service is first used.",
+    "providerNote": "About this provider:",
+    "usage": {
+      "title": "Tiles fetched (each one is billed by the provider)",
+      "day": "Today (UTC)",
+      "month": "This month (UTC)",
+      "of": "{{used}} of {{limit}}",
+      "spent": "Budget spent",
+      "note": "When a budget is spent the satellite basemap stops loading until the period ends; one person may fetch {{perUser}} tiles a day. The limits are set on the server (IMAGERY_TILES_PER_MONTH, IMAGERY_TILES_PER_DAY, IMAGERY_TILES_PER_USER_PER_DAY)."
+    }
   },
   "features": {
     "google_maps": {

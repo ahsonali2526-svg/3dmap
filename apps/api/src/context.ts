@@ -3,6 +3,7 @@ import type { Auth } from './auth/auth';
 import type { AppConfig } from './config/env';
 import type { MapConfigService } from './modules/map/service';
 import type { ProviderRegistry } from './providers/registry';
+import type { ImageryBudget } from './providers/satellite/budget';
 import type { SatelliteService } from './providers/satellite/service';
 import type { Valkey } from './valkey';
 import type { RealtimeHub } from './ws/hub';
@@ -18,6 +19,8 @@ export interface AppContext {
   realtime: RealtimeHub;
   /** The satellite imagery proxy (off without a key). */
   satellite: SatelliteService;
+  /** The satellite proxy's spending limit; `null` when the proxy is off. */
+  imageryBudget: ImageryBudget | null;
   /** What `GET /api/map/config` answers. */
   mapConfig: MapConfigService;
 }

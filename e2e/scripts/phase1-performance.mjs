@@ -42,7 +42,8 @@ async function meter(page) {
   let totals = {};
   const kindOf = (url) => {
     const path = new URL(url).pathname;
-    if (path.startsWith('/terrain/')) return path.endsWith('.terrain') ? 'terrain tiles' : 'terrain metadata';
+    if (path.startsWith('/terrain/'))
+      return path.endsWith('.terrain') ? 'terrain tiles' : 'terrain metadata';
     if (path.startsWith('/tiles/relief/')) return 'relief tiles';
     if (path.startsWith('/tiles/basemap/')) return 'basemap tiles';
     if (path.startsWith('/api/')) return 'api';
@@ -68,7 +69,10 @@ async function meter(page) {
       const taken = totals;
       totals = {};
       const all = Object.values(taken).reduce(
-        (sum, entry) => ({ requests: sum.requests + entry.requests, bytes: sum.bytes + entry.bytes }),
+        (sum, entry) => ({
+          requests: sum.requests + entry.requests,
+          bytes: sum.bytes + entry.bytes,
+        }),
         { requests: 0, bytes: 0 },
       );
       return { ...taken, total: all };
@@ -102,7 +106,10 @@ await context.addInitScript(() => {
   try {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
-        globalThis.__longTasks.push({ start: Math.round(entry.startTime), ms: Math.round(entry.duration) });
+        globalThis.__longTasks.push({
+          start: Math.round(entry.startTime),
+          ms: Math.round(entry.duration),
+        });
       }
     }).observe({ type: 'longtask', buffered: true });
   } catch {
@@ -125,17 +132,23 @@ report.login = {
 
 // ------------------------------------------------- sign in, first globe frame
 await page.locator('input[type="email"]').fill(process.env.E2E_ADMIN_EMAIL ?? env.ADMIN_EMAIL);
-await page.locator('input[type="password"]').fill(process.env.E2E_ADMIN_PASSWORD ?? env.ADMIN_PASSWORD);
+await page
+  .locator('input[type="password"]')
+  .fill(process.env.E2E_ADMIN_PASSWORD ?? env.ADMIN_PASSWORD);
 await page.locator('form button[type="submit"]').click();
 await page.waitForURL((url) => !url.pathname.startsWith('/login'));
-await page.locator('[data-testid="map-surface"][data-engine="ready"]').waitFor({ timeout: 120_000 });
+await page
+  .locator('[data-testid="map-surface"][data-engine="ready"]')
+  .waitFor({ timeout: 120_000 });
 network.take();
 
 // A cold load of the map itself, as a returning signed-in user without a cache would get it.
 await network.client.send('Network.clearBrowserCache');
 const coldStart = Date.now();
 await page.goto('/?debug=1');
-await page.locator('[data-testid="map-surface"][data-engine="ready"]').waitFor({ timeout: 120_000 });
+await page
+  .locator('[data-testid="map-surface"][data-engine="ready"]')
+  .waitFor({ timeout: 120_000 });
 const engineReadyMs = Date.now() - coldStart;
 await page.getByTestId('map-debug').waitFor();
 await waitLoaded(page);
@@ -146,8 +159,14 @@ report.homeView = {
   msToAllTilesLoaded: homeLoadedMs,
   navigationTiming: await page.evaluate(() => {
     const [entry] = globalThis.performance.getEntriesByType('navigation');
-    const paint = globalThis.performance.getEntriesByType('paint').map((p) => [p.name, Math.round(p.startTime)]);
-    return { domContentLoaded: Math.round(entry.domContentLoadedEventEnd), load: Math.round(entry.loadEventEnd), paint };
+    const paint = globalThis.performance
+      .getEntriesByType('paint')
+      .map((p) => [p.name, Math.round(p.startTime)]);
+    return {
+      domContentLoaded: Math.round(entry.domContentLoadedEventEnd),
+      load: Math.round(entry.loadEventEnd),
+      paint,
+    };
   }),
   transfers: network.take(),
   quality: await debugStat(page, 'quality'),
@@ -180,7 +199,10 @@ report.karakoramFlyIn = {
   msTotal: Date.now() - flyStart,
   steps,
   total: steps.reduce(
-    (sum, step) => ({ requests: sum.requests + step.transfers.requests, bytes: sum.bytes + step.transfers.bytes }),
+    (sum, step) => ({
+      requests: sum.requests + step.transfers.requests,
+      bytes: sum.bytes + step.transfers.bytes,
+    }),
     { requests: 0, bytes: 0 },
   ),
 };
@@ -240,7 +262,15 @@ while (Date.now() < until) {
     await sample();
   }
   await page.getByRole('application').focus();
-  for (const key of ['Shift+ArrowLeft', 'Shift+ArrowLeft', 'Shift+ArrowUp', 'ArrowRight', 'ArrowUp', 'Minus', 'Minus']) {
+  for (const key of [
+    'Shift+ArrowLeft',
+    'Shift+ArrowLeft',
+    'Shift+ArrowUp',
+    'ArrowRight',
+    'ArrowUp',
+    'Minus',
+    'Minus',
+  ]) {
     await page.keyboard.press(key);
     await page.waitForTimeout(350);
     await sample();
@@ -254,7 +284,9 @@ while (Date.now() < until) {
 }
 frameSamples.sort((a, b) => a - b);
 const percentile = (p) =>
-  frameSamples.length === 0 ? null : frameSamples[Math.min(frameSamples.length - 1, Math.floor(p * frameSamples.length))];
+  frameSamples.length === 0
+    ? null
+    : frameSamples[Math.min(frameSamples.length - 1, Math.floor(p * frameSamples.length))];
 report.navigation = {
   seconds: Math.round((Date.now() - navigationStart) / 1000),
   placesVisited: round,
@@ -268,7 +300,10 @@ report.navigation = {
   },
   qualityAtEnd: await debugStat(page, 'quality'),
   canvasAtEnd: await debugStat(page, 'canvas'),
-  noticesAtEnd: await page.getByRole('region', { name: 'Map notices' }).innerText().catch(() => ''),
+  noticesAtEnd: await page
+    .getByRole('region', { name: 'Map notices' })
+    .innerText()
+    .catch(() => ''),
 };
 report.memoryAfterNavigation = await memory();
 await network.client.send('HeapProfiler.collectGarbage');

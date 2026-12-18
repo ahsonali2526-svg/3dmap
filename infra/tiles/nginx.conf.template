@@ -1,19 +1,39 @@
 # Tile cache in front of the renderer (tileserver-gl). The renderer draws a
 # raster tile from the vector tiles on the first request (tens to hundreds of
-# milliseconds); this cache keeps the PNG so every later request is a file read.
+# milliseconds); this cache keeps the picture so every later request is a file read.
 #
 # Public contract (everything else is 404):
-#   GET /tiles/basemap/{version}/{style}/{z}/{x}/{y}.png        256 px
-#   GET /tiles/basemap/{version}/{style}/{z}/{x}/{y}@2x.png     512 px, same area (retina)
+#   GET /tiles/basemap/{version}/{style}/{z}/{x}/{y}.webp       256 px
+#   GET /tiles/basemap/{version}/{style}/{z}/{x}/{y}@2x.webp    512 px, same area (retina)
 #   GET /tiles/basemap/manifest.json                            version, zoom range, attribution
 #   GET /healthz
-# style = streets | dark; z = 0..18; .webp is accepted in place of .png.
-# {version} is the dataset version from manifest.json. It is only part of the
-# cache key: a new build gets a new version, so old cached tiles are never
-# served for new data and clients can cache for a long time.
+# style = streets | dark; z = 0..18; .png is accepted in place of .webp.
+#
+# {version} is the fingerprint of the styles and data a tile is drawn from
+# (infra/tiles/fingerprint.mjs): 12 hex digits, published in manifest.json.
+# The renderer serves a style only under the fingerprint of the files it has
+# loaded (start-renderer.sh), and this cache asks it for exactly the version
+# in the address. Consequences:
+#   - a renderer that still holds old styles or data answers 404 for the new
+#     version, so an old picture is never stored under a new address;
+#   - an address with any other version is 404 without drawing anything, and
+#     404s are not stored: made-up versions cannot fill the cache or keep the
+#     renderer busy.
+#
+# Rate limits, per client address (the address Caddy saw; see set_real_ip_from):
+#   every request        ${TILES_RATE_PER_SECOND}/s, bursts of ${TILES_BURST}
+#   tiles not in cache   ${TILES_MISS_RATE_PER_SECOND}/s, bursts of ${TILES_MISS_BURST}
+#                        (the first half of a burst at once, the rest paced)
+# Beyond that the answer is 429. Only cache misses cost renderer time, so they
+# have their own, lower limit: they pass through the second server below.
 
 proxy_cache_path /var/cache/nginx/tiles levels=1:2 keys_zone=tiles:32m
                  max_size=${TILES_CACHE_MAX_SIZE} inactive=180d use_temp_path=off;
+
+limit_req_zone $binary_remote_addr zone=tile_all:10m rate=${TILES_RATE_PER_SECOND}r/s;
+limit_req_zone $binary_remote_addr zone=tile_miss:10m rate=${TILES_MISS_RATE_PER_SECOND}r/s;
+limit_req_status 429;
+limit_req_log_level warn;
 
 upstream renderer {
   server ${TILES_RENDER_HOST}:8080;
@@ -25,11 +45,31 @@ map $tile_z $tile_z_ok {
   "~^([0-9]|1[0-8])$" 1;
 }
 
+# Only a drawn tile may be kept by browsers and CDNs; an error never.
+map $status $tile_cache_control {
+  default "no-store";
+  200 "public, max-age=2592000, immutable";
+}
+map $status $tile_retry_after {
+  default "";
+  429 "1";
+}
+
 server {
   listen 8080;
   server_name _;
   server_tokens off;
   access_log off;
+
+  # Callers are our own reverse proxy and the API, on the stack's private
+  # network. Caddy sets X-Forwarded-For to the address it saw (it discards
+  # what the client sent unless it is told to trust a proxy in front of it).
+  set_real_ip_from 10.0.0.0/8;
+  set_real_ip_from 172.16.0.0/12;
+  set_real_ip_from 192.168.0.0/16;
+  set_real_ip_from 127.0.0.0/8;
+  real_ip_header X-Forwarded-For;
+  real_ip_recursive on;
 
   location = /healthz {
     default_type text/plain;
@@ -43,20 +83,25 @@ server {
     add_header Access-Control-Allow-Origin "*" always;
   }
 
-  location ~ "^/tiles/basemap/(?<tile_ver>[A-Za-z0-9._-]{1,64})/(?<tile_style>streets|dark)/(?<tile_z>[0-9]{1,2})/(?<tile_x>[0-9]{1,7})/(?<tile_y>[0-9]{1,7})(?<tile_scale>@2x)?\.(?<tile_fmt>png|webp)$" {
+  location ~ "^/tiles/basemap/(?<tile_ver>[0-9a-f]{12})/(?<tile_style>streets|dark)/(?<tile_z>[0-9]{1,2})/(?<tile_x>[0-9]{1,7})/(?<tile_y>[0-9]{1,7})(?<tile_scale>@2x)?\.(?<tile_fmt>png|webp)$" {
     if ($request_method !~ ^(GET|HEAD)$) { return 405; }
     if ($tile_z_ok = 0) { return 404; }
 
-    proxy_pass http://renderer/styles/$tile_style/256/$tile_z/$tile_x/$tile_y$tile_scale.$tile_fmt;
+    limit_req zone=tile_all burst=${TILES_BURST} nodelay;
+
+    # Through the second server, which limits what reaches the renderer.
+    proxy_pass http://127.0.0.1:8081/styles/$tile_style-$tile_ver/256/$tile_z/$tile_x/$tile_y$tile_scale.$tile_fmt;
     proxy_http_version 1.1;
     proxy_set_header Connection "";
     proxy_set_header Host renderer;
+    proxy_set_header X-Pk3d-Client $remote_addr;
     proxy_read_timeout 60s;
 
     proxy_cache tiles;
     proxy_cache_key "$tile_ver/$tile_style/$tile_z/$tile_x/$tile_y$tile_scale.$tile_fmt";
+    # Only drawn tiles are stored. A 404 means "this renderer does not hold
+    # that version"; storing it would outlive the renderer's restart.
     proxy_cache_valid 200 180d;
-    proxy_cache_valid 404 1m;
     # No proxy_cache_lock: nginx re-checks a locked entry only every 500 ms,
     # which is slower than rendering the tile twice (about 60 ms).
     proxy_cache_use_stale error timeout updating http_502 http_503 http_504;
@@ -65,10 +110,38 @@ server {
     proxy_hide_header Expires;
     proxy_hide_header ETag;
     proxy_hide_header Access-Control-Allow-Origin;
+    proxy_hide_header Retry-After;
 
-    add_header Cache-Control "public, max-age=2592000, immutable";
+    add_header Cache-Control $tile_cache_control always;
+    add_header Retry-After $tile_retry_after always;
     add_header Access-Control-Allow-Origin "*";
-    add_header X-Tile-Cache $upstream_cache_status;
+    add_header X-Tile-Cache $upstream_cache_status always;
+  }
+
+  location / {
+    return 404;
+  }
+}
+
+# Cache misses only, from the server above. Not reachable from outside the
+# container.
+server {
+  listen 127.0.0.1:8081;
+  server_name _;
+  server_tokens off;
+  access_log off;
+
+  set_real_ip_from 127.0.0.1;
+  real_ip_header X-Pk3d-Client;
+
+  location /styles/ {
+    limit_req zone=tile_miss burst=${TILES_MISS_BURST} delay=${TILES_MISS_BURST_AT_ONCE};
+
+    proxy_pass http://renderer;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host renderer;
+    proxy_read_timeout 60s;
   }
 
   location / {

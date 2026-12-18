@@ -14,7 +14,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import config as C
-from lib import NotFound, append_source, download, sha256_text
+from lib import NotFound, append_source, atomic_write_text, download, sha256_text
 
 
 def tile_name(lat: int, lon: int) -> str:
@@ -62,7 +62,7 @@ def main() -> int:
         return 1
     manifest = {t: {"size": m["size"], "etag_md5": m["etag"]} for t, m in sorted(results.items())}
     text = json.dumps(manifest, indent=1, sort_keys=True)
-    (C.GLO30_DIR / "manifest.json").write_text(text)
+    atomic_write_text(C.GLO30_DIR / "manifest.json", text)
     total = sum(m["size"] for m in manifest.values())
     print(f"OK: {len(manifest)} tiles, {total} bytes ({total / 1e9:.2f} GB); "
           f"{sum(m['fetched'] for m in results.values())} newly fetched")
@@ -75,6 +75,8 @@ def main() -> int:
         licence="Copernicus DEM GLO-30 Public licence (free, attribution required; "
                 "https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf)",
         checksum="sha256(manifest.json of per-file MD5)=" + sha256_text(text),
+        # A re-run that found every file on disk is not a new retrieval.
+        fetched=any(m["fetched"] for m in results.values()),
     )
     return 0
 

@@ -38,14 +38,16 @@ interface UrlSyncOptions {
 export interface UrlSyncHandle {
   /** Call just before a button sends the camera somewhere else: the arrival becomes a history entry. */
   beginDiscreteMove: () => void;
+  /** Call when that move is over (the flight finished or was interrupted). */
+  endDiscreteMove: () => void;
   /** Write the current state to the address bar now; returns the fragment (without `#`). */
   flush: () => string;
 }
 
 /**
  * Wires `MapUrlSync` to the router (which owns the browser history), the map
- * store and the engine. Returns the two operations that buttons drive
- * directly (Home, Copy link).
+ * store and the engine. Returns the operations that buttons drive directly
+ * (Home, Copy link).
  */
 export function useMapUrlSync({
   engine,
@@ -137,7 +139,13 @@ export function useMapUrlSync({
   const beginDiscreteMove = useCallback(() => {
     controller.current?.beginDiscreteMove();
   }, []);
+  const endDiscreteMove = useCallback(() => {
+    controller.current?.endDiscreteMove();
+  }, []);
   const flush = useCallback(() => controller.current?.flush() ?? '', []);
 
-  return useMemo(() => ({ beginDiscreteMove, flush }), [beginDiscreteMove, flush]);
+  return useMemo(
+    () => ({ beginDiscreteMove, endDiscreteMove, flush }),
+    [beginDiscreteMove, endDiscreteMove, flush],
+  );
 }

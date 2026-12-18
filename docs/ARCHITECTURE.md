@@ -113,13 +113,23 @@ pakistan-3d-map/
   `packages/shared/src/contracts/map.ts`) is computed from what is really
   there: it reads `layer.json` / `tilejson.json` in the map data directory and
   asks the tile service for its manifest and for one drawn tile per style. The
-  answer is reused for 15 seconds. A tileset's address carries a hash of its
-  description file, so rebuilt tiles are never served from an old cache.
+  answer is reused for 15 seconds. A terrain or relief address carries a hash
+  of the tileset's description file, so rebuilt tiles are never served from an
+  old cache. A Streets or Dark address carries the fingerprint of the styles
+  and vector data (`infra/tiles/fingerprint.mjs`); the renderer answers only
+  for the fingerprint of the files it has loaded and restarts itself when they
+  change, and the nginx cache rate-limits per client, so a stale or made-up
+  version is never drawn, stored or served. Credits carry structured links
+  (`attributionLinks`) for the parts a licence wants linked.
 - **Satellite proxy**: `GET /api/imagery/satellite/{z}/{x}/{y}`, one adapter
   per provider (`apps/api/src/providers/satellite`). Session required,
   per-user rate limit, 10 s provider timeout, no redirects, streamed and never
   stored; the browser cache lifetime follows the provider's own header, capped
-  per provider, always `private`.
+  per provider, always `private`. A tile budget in Valkey (per user per day,
+  all users per day and per month; default inside the provider's free
+  allowance) answers 429 when spent. Providers whose display terms this build
+  does not meet (google, mapbox) stay off, `terms_not_met`, unless
+  `SATELLITE_ALLOW_UNVERIFIED=true`.
 - **Auth**: better-auth, cookie sessions, argon2id, roles `admin | editor |
   viewer` from one permission table in `packages/shared` used by both API
   guards and UI. Every mutating request writes an `audit_log` row

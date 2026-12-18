@@ -21,9 +21,28 @@ function useProviderStatus() {
   });
 }
 
+/** Shown for a provider that has its key but stays off for its terms. */
+const TERMS_OVERRIDE_VARS = ['SATELLITE_ALLOW_UNVERIFIED'] as const;
+
+function UsageLine({ label, used, limit }: { label: string; used: number; limit: number }) {
+  const { t, i18n } = useTranslation();
+  const number = new Intl.NumberFormat(i18n.resolvedLanguage);
+  const spent = used >= limit;
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className={spent ? 'font-medium text-destructive' : undefined}>
+        {t('keys.usage.of', { used: number.format(used), limit: number.format(limit) })}
+        {spent && <span className="ms-1.5">{t('keys.usage.spent')}</span>}
+      </dd>
+    </div>
+  );
+}
+
 function ProviderCard({ status }: { status: FeatureStatus }) {
-  const { t } = useTranslation();
-  const envVars = FEATURE_ENV_VARS[status.id];
+  const { t, i18n } = useTranslation();
+  const envVars =
+    status.reason === 'terms_not_met' ? TERMS_OVERRIDE_VARS : FEATURE_ENV_VARS[status.id];
 
   return (
     <li
@@ -39,6 +58,12 @@ function ProviderCard({ status }: { status: FeatureStatus }) {
             <CircleCheckIcon aria-hidden="true" />
             {t('keys.enabled')}
           </Badge>
+        ) : status.reason === 'terms_not_met' ? (
+          // The key is there: asking for one would be the wrong instruction.
+          <Badge variant="marker">
+            <LockIcon aria-hidden="true" />
+            {t('keys.termsNotMet')}
+          </Badge>
         ) : (
           <Badge variant="marker">
             <KeyRoundIcon aria-hidden="true" />
@@ -51,7 +76,25 @@ function ProviderCard({ status }: { status: FeatureStatus }) {
       </p>
       <div className="mt-auto border-t border-border pt-3 text-sm">
         {status.reason === null ? (
-          <p className="leading-relaxed text-muted-foreground">{t('keys.enabledNote')}</p>
+          <>
+            <p className="leading-relaxed text-muted-foreground">{t('keys.enabledNote')}</p>
+            {status.usage !== undefined && (
+              <div data-testid="imagery-usage" className="mt-3">
+                <p className="font-medium">{t('keys.usage.title')}</p>
+                <dl className="mt-1.5 space-y-1">
+                  <UsageLine label={t('keys.usage.day')} {...status.usage.day} />
+                  <UsageLine label={t('keys.usage.month')} {...status.usage.month} />
+                </dl>
+                <p className="mt-1.5 leading-relaxed text-muted-foreground">
+                  {t('keys.usage.note', {
+                    perUser: new Intl.NumberFormat(i18n.resolvedLanguage).format(
+                      status.usage.perUserPerDay,
+                    ),
+                  })}
+                </p>
+              </div>
+            )}
+          </>
         ) : (
           <>
             <p className="leading-relaxed">{t(`keys.reasons.${status.reason}`)}</p>
@@ -66,6 +109,18 @@ function ProviderCard({ status }: { status: FeatureStatus }) {
               ))}
             </ul>
           </>
+        )}
+        {status.note !== undefined && (
+          // The server's own words about the chosen provider (English), as given.
+          <p
+            data-testid="provider-note"
+            dir="ltr"
+            lang="en"
+            className="mt-3 rounded-md border border-border bg-muted/50 px-2.5 py-2 text-xs leading-relaxed text-muted-foreground"
+          >
+            <span className="font-medium text-foreground">{t('keys.providerNote')}</span>{' '}
+            {status.note}
+          </p>
         )}
       </div>
     </li>

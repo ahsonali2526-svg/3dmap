@@ -55,14 +55,23 @@ not on disk. To rebuild from scratch delete `data/terrain/tiles/` and the two
 
 Licences, URLs, retrieval dates and checksums are in `SOURCES.md` (the scripts
 append the rows). The attribution the app must show for the terrain and the
-Terrain basemap is the Copernicus notice for adapted data:
+Terrain basemap is the Copernicus notice for adapted data, followed by the
+licence's liability statement and the credit for the world backdrop (mesh
+levels 0-6 and relief zoom 0-6 outside the GLO-30 extent):
 
 > produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence
 > and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and
-> ESA; all rights reserved
+> ESA; all rights reserved. The organisations in charge of the Copernicus
+> programme by law or by delegation do not incur any liability for any use of
+> the Copernicus WorldDEM-30. World backdrop: Terrain Tiles (Mapzen/Tilezen:
+> ETOPO1, GMTED2010, SRTM courtesy of NOAA and the U.S. Geological Survey);
+> made with Natural Earth.
 
-It is also in `layer.json` (`attribution`) and `tilejson.json`, which adds the
-credit for the world backdrop.
+The same text (`TERRAIN_ATTRIBUTION` in `config.py`) is the `attribution` of
+both `layer.json` and `tilejson.json`, so the app shows it once on every
+basemap. The liability sentence is quoted from two redistributors of the data
+that agree word for word; the licence PDF could not be fetched from the build
+machine (see `SOURCES.md`).
 
 ### Extent
 
@@ -194,7 +203,7 @@ layers.addImageryProvider(new UrlTemplateImageryProvider({ url, maximumLevel: 6 
 layers.addImageryProvider(
   new UrlTemplateImageryProvider({
     url,
-    maximumLevel: 11,
+    maximumLevel: 12,
     rectangle: Rectangle.fromDegrees(60, 23, 79, 39),
   }),
 );
@@ -203,13 +212,18 @@ layers.addImageryProvider(
 - Cartography: colour by height above sea level (pale sage lowlands, cream and
   sand to 1000 m, rock browns to 4000 m, grey scree, snow and ice from about
   5000 m); three-direction hillshade lit from the north-west with slightly cool
-  shadows; relief exaggeration falls from 10x at world scale to 1.45x at level
-  11, so the Indus plain stays calm and the Karakoram stays readable. Water is
+  shadows; relief exaggeration falls from 10x at world scale to 1.2x at level
+  12, so the Indus plain stays calm and the Karakoram stays readable. Water is
   one flat neutral blue.
 - The hillshade is baked into the image. With `scene.globe.enableLighting` on,
   slopes are shaded twice (the check screenshots show this combination); for
   this basemap the app may prefer lighting off or a weaker `lambertDiffuseMultiplier`.
-- `--max-zoom 12` builds one more level (about 57,000 more tiles, 33 m per pixel).
+- The default is zoom 12 (33 m per pixel at 31 N, the resolution of the source):
+  50,176 tiles of the 75,925. A deeper level would only enlarge the same data.
+- `tilejson.json` advertises a level only when every block of it is in the done
+  log. A level that was started and interrupted is not advertised (the app
+  would ask for its tiles everywhere and get 404s); run the same command again
+  to finish it. `05_build_relief.py --tilejson-only` rewrites the file alone.
 
 ## Validation
 
@@ -232,16 +246,16 @@ render error. Results: `data/terrain/_check/cesium-check.json` and `*.png`.
 
 Machine: 4 CPUs, 15 GB RAM, `--workers 3`. Peak memory about 1 GB per worker.
 
-| Step                         | Time                 | Output                                                                |
-| ---------------------------- | -------------------- | --------------------------------------------------------------------- |
-| 1 GLO-30 download            | 2 min                | 291 files, 11.81 GB, sizes and MD5 match S3; 13 sea cells absent      |
-| 2, 2b auxiliary downloads    | minutes (not logged) | geoid 80 MB, Natural Earth 16 MB, world elevation 228 MB, water masks |
-| 3 derived rasters            | minutes (not logged) | `data/terrain/work/*.npy`, 0.8 GB                                     |
-| tests (`pytest tests`)       | 46 s                 | 16 passed                                                             |
-| 4 mesh, levels 0-13 complete | 18 min               | 721,578 tiles, 7.07 GB of tile bytes (8.4 GB on disk)                 |
-| 5 relief, levels 0-11        | about 20 min         | 25,749 tiles, 130 MB (194 MB on disk)                                 |
-| 6 validation                 | 4 to 13 min          | 0 failures                                                            |
-| 7 CesiumJS check             | 5 min                | 12 screenshots, 0 failures                                            |
+| Step                         | Time                               | Output                                                                |
+| ---------------------------- | ---------------------------------- | --------------------------------------------------------------------- |
+| 1 GLO-30 download            | 2 min                              | 291 files, 11.81 GB, sizes and MD5 match S3; 13 sea cells absent      |
+| 2, 2b auxiliary downloads    | minutes (not logged)               | geoid 80 MB, Natural Earth 16 MB, world elevation 228 MB, water masks |
+| 3 derived rasters            | minutes (not logged)               | `data/terrain/work/*.npy`, 0.8 GB                                     |
+| tests (`pytest tests`)       | 46 s                               | 23 passed                                                             |
+| 4 mesh, levels 0-13 complete | 18 min                             | 721,578 tiles, 7.07 GB of tile bytes (8.4 GB on disk)                 |
+| 5 relief, levels 0-12        | about 20 min + 12 min for level 12 | 75,925 tiles, 413 MB (589 MB on disk)                                 |
+| 6 validation                 | 4 to 13 min                        | 0 failures                                                            |
+| 7 CesiumJS check             | 5 min                              | 12 screenshots, 0 failures                                            |
 
 The 18 minutes for the mesh are one uninterrupted run of the final code
 (`data/terrain/build_mesh.log`). Nothing is left to build: levels 12 and 13 are
@@ -279,7 +293,6 @@ page uses no ion token and requests nothing from Cesium ion.
 
 - The Caddy block above has not been run; the tiles are not yet wired into
   `infra/`.
-- Relief level 12 is not built (`05_build_relief.py --max-zoom 12`).
 - No water mask and no metadata extension in the mesh tiles.
 - Headless Chromium renders with software WebGL, so the load times in
   `cesium-check.json` say nothing about a laptop or a phone.

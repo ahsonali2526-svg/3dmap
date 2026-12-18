@@ -52,7 +52,9 @@ import {
 } from './types';
 import {
   clamp,
+  flightDuration,
   lightElevationForHeight,
+  lookPitch,
   metersPerPixel,
   normalizeHeading,
   toDegrees,
@@ -162,7 +164,7 @@ class CesiumMapEngine implements MapEngine {
   #moving = false;
   #movedLastFrame = false;
   #settleTimer: ReturnType<typeof setTimeout> | null = null;
-  #lastCamera: { position: Cartesian3; heading: number; pitch: number; roll: number } | null = null;
+  #lastCamera: { position: Cartesian3; direction: Cartesian3; up: Cartesian3 } | null = null;
   #animation = 0;
   #frameTimes: number[] = [];
   #renderer: string | null = null;
@@ -175,6 +177,10 @@ class CesiumMapEngine implements MapEngine {
   readonly #enu = new Matrix4();
   readonly #enuInverse = new Matrix4();
   readonly #vectorA = new Cartesian3();
+  readonly #keepPosition = new Cartesian3();
+  readonly #keepDirection = new Cartesian3();
+  readonly #keepUp = new Cartesian3();
+  readonly #keepRight = new Cartesian3();
   readonly #vectorB = new Cartesian3();
   readonly #lightDirection = new Cartesian3();
 
@@ -368,7 +374,15 @@ class CesiumMapEngine implements MapEngine {
   getView(): CameraView {
     const camera = this.#camera;
     const position = camera.positionCartographic;
-    return {
+    // Reading heading, pitch and roll makes Cesium move the camera into a
+    // local frame and back, which can shift its vectors by one unit in the
+    // last place; Cesium would then draw a frame for a camera that "moved".
+    // A read must leave the camera exactly as it was (see #cameraChanged).
+    Cartesian3.clone(camera.position, this.#keepPosition);
+    Cartesian3.clone(camera.direction, this.#keepDirection);
+    Cartesian3.clone(camera.up, this.#keepUp);
+    Cartesian3.clone(camera.right, this.#keepRight);
+    const view = {
       lon: toDegrees(position.longitude),
       lat: toDegrees(position.latitude),
       height: position.height,
@@ -376,6 +390,11 @@ class CesiumMapEngine implements MapEngine {
       pitch: toDegrees(camera.pitch),
       roll: toDegrees(CesiumMath.negativePiToPi(camera.roll)),
     };
+    Cartesian3.clone(this.#keepPosition, camera.position);
+    Cartesian3.clone(this.#keepDirection, camera.direction);
+    Cartesian3.clone(this.#keepUp, camera.up);
+    Cartesian3.clone(this.#keepRight, camera.right);
+    return view;
   }
 
   setView(view: CameraView): void {
@@ -396,7 +415,9 @@ class CesiumMapEngine implements MapEngine {
   flyTo(target: FlyToTarget, options: FlyToOptions = {}): Promise<boolean> {
     if (this.#destroyed) return Promise.resolve(false);
     this.#cancelAnimation();
-    const duration = options.duration ?? 1.2;
+    // Every flight goes through here (Home now, search results later), so
+    // this is where "reduce motion" is honoured for all of them.
+    const duration = flightDuration(options.duration, this.#reducedMotion());
     return new Promise<boolean>((resolve) => {
       const callbacks = {
         duration,
@@ -429,12 +450,15 @@ class CesiumMapEngine implements MapEngine {
     if (this.#destroyed || !(factor > 0)) return;
     const orbit = this.#currentOrbit();
     if (orbit === null) {
-      // Nothing under the screen centre (sky): move along the line of sight instead.
-      const height = this.#camera.positionCartographic.height;
-      const amount = Math.abs(height) * Math.abs(1 - factor);
-      if (factor < 1) this.#camera.zoomIn(amount);
-      else this.#camera.zoomOut(Math.min(amount, MAXIMUM_ZOOM_DISTANCE));
-      this.#requestRender();
+      // Nothing under the screen centre (sky): there is no point to zoom
+      // towards, and moving along the line of sight would climb into the sky.
+      // Change the camera's height above the ground under it instead.
+      const { ground, above } = this.#heightAboveGround();
+      const next = clamp(above * factor, MINIMUM_ZOOM_DISTANCE, MAXIMUM_ZOOM_DISTANCE);
+      const view = this.getView();
+      this.#cancelAnimation();
+      this.#camera.cancelFlight();
+      this.#placeCamera(view.lon, view.lat, ground + next, view.heading, view.pitch);
       return;
     }
     const range = clamp(orbit.range * factor, MINIMUM_ZOOM_DISTANCE, MAXIMUM_ZOOM_DISTANCE);
@@ -457,7 +481,13 @@ class CesiumMapEngine implements MapEngine {
   tiltTo(pitch: number): void {
     if (this.#destroyed) return;
     const orbit = this.#currentOrbit();
-    if (orbit === null) return;
+    if (orbit === null) {
+      // Looking at the sky (a link with the camera pitched up, or free look
+      // with the mouse): there is no ground point to tilt around, so the
+      // camera turns where it stands. This is the way back to the map.
+      this.#animateLook(clamp(pitch, -90, FLATTEST_PITCH), 500);
+      return;
+    }
     const target = toRadians(clamp(pitch, -90, FLATTEST_PITCH));
     this.#animateOrbit(orbit, { ...orbit, pitch: target }, 500);
   }
@@ -466,7 +496,19 @@ class CesiumMapEngine implements MapEngine {
     if (this.#destroyed) return;
     this.#cancelAnimation();
     const orbit = this.#currentOrbit();
-    if (orbit === null) return;
+    if (orbit === null) {
+      // No ground at the screen centre: turn in place (see tiltTo).
+      const view = this.getView();
+      this.#camera.cancelFlight();
+      this.#placeCamera(
+        view.lon,
+        view.lat,
+        view.height,
+        view.heading + deltaHeading,
+        lookPitch(view.pitch, deltaPitch, FLATTEST_PITCH),
+      );
+      return;
+    }
     this.#applyOrbit({
       ...orbit,
       heading: orbit.heading + toRadians(deltaHeading),
@@ -478,7 +520,10 @@ class CesiumMapEngine implements MapEngine {
     if (this.#destroyed) return;
     this.#cancelAnimation();
     const orbit = this.#currentOrbit();
-    if (orbit === null) return;
+    if (orbit === null) {
+      this.#panInPlace(right, up);
+      return;
+    }
     const scale = this.#metersPerPixelAt(orbit.range);
     if (scale === null) return;
     const across = right * this.#canvas.clientWidth * scale;
@@ -591,10 +636,50 @@ class CesiumMapEngine implements MapEngine {
     for (const listener of [...this.#eventListeners]) listener(event);
   }
 
+  /**
+   * Stops the map drawing for ever while nothing moves.
+   *
+   * Before every frame Cesium asks the camera whether it turned (for its
+   * `camera.changed` event, which the widget's own entity clustering listens
+   * to). That check reads `camera.heading` and `camera.roll`, and those reads
+   * move the camera into a local frame and back. At some positions the round
+   * trip shifts the direction by one unit in the last place each time, so
+   * Cesium sees a camera that "moved", draws a frame, and checks again:
+   * measured over Lahore in a phone-sized window, 3 frames a second without
+   * end, which on a phone is a drained battery.
+   *
+   * The check is wrapped so that the camera's vectors are exactly what they
+   * were before it. `_updateCameraChanged` is not public API: if a Cesium
+   * release renames it the wrapper is skipped, and the end-to-end test "the
+   * map stops drawing when nothing moves" says so.
+   */
+  #keepCameraStillWhenRead(): void {
+    const camera = this.#camera;
+    const internals = camera as unknown as { _updateCameraChanged?: () => void };
+    const original = internals._updateCameraChanged;
+    if (typeof original !== 'function') return;
+    const position = new Cartesian3();
+    const direction = new Cartesian3();
+    const up = new Cartesian3();
+    const right = new Cartesian3();
+    internals._updateCameraChanged = () => {
+      Cartesian3.clone(camera.position, position);
+      Cartesian3.clone(camera.direction, direction);
+      Cartesian3.clone(camera.up, up);
+      Cartesian3.clone(camera.right, right);
+      original.call(camera);
+      Cartesian3.clone(position, camera.position);
+      Cartesian3.clone(direction, camera.direction);
+      Cartesian3.clone(up, camera.up);
+      Cartesian3.clone(right, camera.right);
+    };
+  }
+
   #listen(): void {
     const scene = this.#scene;
     const canvas = this.#canvas;
 
+    this.#keepCameraStillWhenRead();
     this.#cleanups.push(
       scene.preUpdate.addEventListener(() => {
         this.#updateLight();
@@ -699,29 +784,37 @@ class CesiumMapEngine implements MapEngine {
     this.#notifyView();
   }
 
-  /** Whether the camera is somewhere else than at the last call. */
+  /**
+   * Whether the camera is somewhere else than at the last call.
+   *
+   * Runs after every frame, so it must only read. `camera.heading`, `pitch`
+   * and `roll` are not plain reads: Cesium moves the camera into a local frame
+   * and back to compute them, and the round trip can shift the direction by
+   * one unit in the last place. Cesium then sees a camera that changed and
+   * draws another frame, which reads the angles again: at some positions the
+   * map never stopped drawing (found on a phone-sized window over Lahore, 3
+   * frames a second for ever with nothing moving). The world-frame vectors
+   * carry the same information without touching the camera.
+   */
   #cameraChanged(): boolean {
     const camera = this.#camera;
     const last = this.#lastCamera;
     if (last === null) {
       this.#lastCamera = {
         position: Cartesian3.clone(camera.positionWC),
-        heading: camera.heading,
-        pitch: camera.pitch,
-        roll: camera.roll,
+        direction: Cartesian3.clone(camera.directionWC),
+        up: Cartesian3.clone(camera.upWC),
       };
       return true;
     }
     const changed =
       !Cartesian3.equalsEpsilon(last.position, camera.positionWC, 0, 0.005) ||
-      Math.abs(last.heading - camera.heading) > 1e-6 ||
-      Math.abs(last.pitch - camera.pitch) > 1e-6 ||
-      Math.abs(last.roll - camera.roll) > 1e-6;
+      !Cartesian3.equalsEpsilon(last.direction, camera.directionWC, 0, 1e-6) ||
+      !Cartesian3.equalsEpsilon(last.up, camera.upWC, 0, 1e-6);
     if (changed) {
       Cartesian3.clone(camera.positionWC, last.position);
-      last.heading = camera.heading;
-      last.pitch = camera.pitch;
-      last.roll = camera.roll;
+      Cartesian3.clone(camera.directionWC, last.direction);
+      Cartesian3.clone(camera.upWC, last.up);
     }
     return changed;
   }
@@ -924,6 +1017,74 @@ class CesiumMapEngine implements MapEngine {
     return range > 0 ? { target, heading, pitch, range } : null;
   }
 
+  #reducedMotion(): boolean {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /** Jump to a position and orientation (degrees), keeping the camera upright. */
+  #placeCamera(lon: number, lat: number, height: number, heading: number, pitch: number): void {
+    this.#camera.setView({
+      destination: Cartesian3.fromDegrees(lon, lat, height),
+      orientation: { heading: toRadians(heading), pitch: toRadians(pitch), roll: 0 },
+    });
+    this.#requestRender();
+  }
+
+  /** The camera's height above the terrain under it (above the ellipsoid where no terrain is loaded). */
+  #heightAboveGround(): { ground: number; above: number } {
+    const position = this.#camera.positionCartographic;
+    const ground = this.#scene.globe.getHeight(position) ?? 0;
+    return { ground, above: Math.max(position.height - ground, MINIMUM_ZOOM_DISTANCE) };
+  }
+
+  /**
+   * Arrow keys while the screen centre shows sky: slide the camera over the
+   * ground it stands above, by the same fraction of the screen as usual,
+   * scaled by its height.
+   */
+  #panInPlace(right: number, up: number): void {
+    const scale = this.#metersPerPixelAt(this.#heightAboveGround().above);
+    if (scale === null) return;
+    const view = this.getView();
+    const heading = toRadians(view.heading);
+    const across = right * this.#canvas.clientWidth * scale;
+    const along = up * this.#canvas.clientHeight * scale;
+    const east = across * Math.cos(heading) + along * Math.sin(heading);
+    const north = -across * Math.sin(heading) + along * Math.cos(heading);
+    const below = Cartesian3.fromDegrees(view.lon, view.lat, 0, undefined, this.#vectorB);
+    const enu = Transforms.eastNorthUpToFixedFrame(below, undefined, this.#enu);
+    const moved = Matrix4.multiplyByPoint(enu, new Cartesian3(east, north, 0), this.#vectorA);
+    const cartographic = Cartographic.fromCartesian(moved, undefined, this.#carto);
+    this.#camera.cancelFlight();
+    this.#placeCamera(
+      toDegrees(cartographic.longitude),
+      toDegrees(cartographic.latitude),
+      view.height,
+      view.heading,
+      view.pitch,
+    );
+  }
+
+  /** Tilt the camera where it stands to `toPitch` degrees. */
+  #animateLook(toPitch: number, durationMs: number): void {
+    this.#cancelAnimation();
+    this.#camera.cancelFlight();
+    const from = this.getView();
+    if (this.#reducedMotion() || durationMs <= 0) {
+      this.#placeCamera(from.lon, from.lat, from.height, from.heading, toPitch);
+      return;
+    }
+    const start = performance.now();
+    const step = (now: number): void => {
+      if (this.#destroyed) return;
+      const t = clamp((now - start) / durationMs, 0, 1);
+      const pitch = from.pitch + (toPitch - from.pitch) * easeInOut(t);
+      this.#placeCamera(from.lon, from.lat, from.height, from.heading, pitch);
+      this.#animation = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    this.#animation = requestAnimationFrame(step);
+  }
+
   #applyOrbit(orbit: Orbit): void {
     const camera = this.#camera;
     camera.lookAt(orbit.target, new HeadingPitchRange(orbit.heading, orbit.pitch, orbit.range));
@@ -935,8 +1096,7 @@ class CesiumMapEngine implements MapEngine {
   #animateOrbit(from: Orbit, to: Orbit, durationMs: number): void {
     this.#cancelAnimation();
     this.#camera.cancelFlight();
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || durationMs <= 0) {
+    if (this.#reducedMotion() || durationMs <= 0) {
       this.#applyOrbit(to);
       return;
     }

@@ -36,7 +36,10 @@ const admin = {
 const args = process.argv.slice(2);
 const onlyAt = args.indexOf('--only');
 const only = onlyAt === -1 ? null : new RegExp(args[onlyAt + 1]);
-const outDir = resolve(args.find((value, index) => !value.startsWith('--') && index !== onlyAt + 1) ?? 'phase-1');
+const outDir = resolve(
+  args.find((value, index) => !value.startsWith('--') && (onlyAt === -1 || index !== onlyAt + 1)) ??
+    'phase-1',
+);
 mkdirSync(outDir, { recursive: true });
 
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
@@ -83,7 +86,9 @@ async function open(name, hash, { language = 'en', profile = DESKTOP, colorSchem
   });
   page.on('pageerror', (error) => problems.push(`${name}: pageerror: ${error.message}`));
   page.on('requestfailed', (request) => {
-    problems.push(`${name}: request failed: ${request.url()} ${request.failure()?.errorText ?? ''}`);
+    problems.push(
+      `${name}: request failed: ${request.url()} ${request.failure()?.errorText ?? ''}`,
+    );
   });
   page.on('response', (response) => {
     if (response.status() >= 400 && !response.url().includes('/api/imagery/satellite/')) {
@@ -104,17 +109,21 @@ async function settle(page, timeoutMs = 300_000) {
   await debug.waitFor({ state: 'visible' });
   const started = Date.now();
   let quiet = 0;
-  let stats = null;
   while (quiet < 4) {
     await page.waitForTimeout(500);
     const tiles = await debug.locator('[data-stat="tiles"]').textContent();
     const frames = Number(await debug.locator('[data-stat="frames/s"]').textContent());
     if (Date.now() - started > timeoutMs) {
-      throw new Error(`the map did not settle: tiles "${tiles}", ${frames} frames/s, ${await debug.innerText()}`.replaceAll('\n', ' | '));
+      throw new Error(
+        `the map did not settle: tiles "${tiles}", ${frames} frames/s, ${await debug.innerText()}`.replaceAll(
+          '\n',
+          ' | ',
+        ),
+      );
     }
     quiet = tiles === 'loaded' && frames <= 1 ? quiet + 1 : 0;
   }
-  stats = {
+  const stats = {
     quality: await debug.locator('[data-stat="quality"]').textContent(),
     canvas: await debug.locator('[data-stat="canvas"]').textContent(),
   };
@@ -209,12 +218,24 @@ for (const x of [1, 2]) {
   const extra = `&b=terrain${x === 1 ? '' : `&x=${x}`}`;
   const scaled = (place) => ({ ...place, alt: place.alt * x });
   // Up the Baltoro glacier from the south-west towards Concordia and K2.
-  view(`a1-k2-baltoro${suffix}`, lookAt(scaled(CONCORDIA), 20, -22, 42_000 * (x === 1 ? 1 : 1.25), extra));
-  view(`a2-k2-summit${suffix}`, lookAt(scaled({ ...K2, alt: 7000 }), 350, -18, 26_000 * (x === 1 ? 1 : 1.3), extra));
+  view(
+    `a1-k2-baltoro${suffix}`,
+    lookAt(scaled(CONCORDIA), 20, -22, 42_000 * (x === 1 ? 1 : 1.25), extra),
+  );
+  view(
+    `a2-k2-summit${suffix}`,
+    lookAt(scaled({ ...K2, alt: 7000 }), 350, -18, 26_000 * (x === 1 ? 1 : 1.3), extra),
+  );
   // Hunza valley looking south to Rakaposhi's north face.
-  view(`a3-hunza-rakaposhi${suffix}`, lookAt(scaled({ ...HUNZA, lat: 36.25 }), 200, -14, 34_000 * (x === 1 ? 1 : 1.3), extra));
+  view(
+    `a3-hunza-rakaposhi${suffix}`,
+    lookAt(scaled({ ...HUNZA, lat: 36.25 }), 200, -14, 34_000 * (x === 1 ? 1 : 1.3), extra),
+  );
   // Nanga Parbat from the north (the Raikot face above the Indus).
-  view(`a4-nanga-parbat${suffix}`, lookAt(scaled({ ...NANGA_PARBAT, alt: 5000 }), 170, -18, 48_000 * (x === 1 ? 1 : 1.3), extra));
+  view(
+    `a4-nanga-parbat${suffix}`,
+    lookAt(scaled({ ...NANGA_PARBAT, alt: 5000 }), 170, -18, 48_000 * (x === 1 ? 1 : 1.3), extra),
+  );
 }
 
 /**
@@ -231,25 +252,42 @@ const PEAKS = [
 for (const peak of PEAKS) {
   job(`a5-peak-${peak.id}`, async () => {
     const file = `a5-peak-${peak.id}`;
-    const { context, page } = await open(file, `#v=${peak.lon},${peak.lat},${peak.published + 6000}&b=terrain`);
+    const { context, page } = await open(
+      file,
+      `#v=${peak.lon},${peak.lat},${peak.published + 6000}&b=terrain`,
+    );
     await settle(page);
     const atPublished = await elevationText(page);
     const box = await page.getByTestId('map-surface').boundingBox();
     let best = { meters: -Infinity, text: '', coordinates: '' };
-    const STEPS = 11;
-    for (let row = 0; row < STEPS; row += 1) {
-      for (let column = 0; column < STEPS; column += 1) {
-        // The middle 70 % of the map: about 2 km around the published position.
-        const x = box.x + box.width * (0.15 + (0.7 * column) / (STEPS - 1));
-        const y = box.y + box.height * (0.15 + (0.7 * row) / (STEPS - 1));
-        await page.mouse.move(x, y);
-        await page.waitForTimeout(400);
-        const text = await elevationText(page);
-        const meters = metersOf(text);
-        if (meters !== null && meters > best.meters) {
-          best = { meters, text, coordinates: await page.getByTestId('map-coordinates').textContent(), x, y };
+    // A coarse grid over the middle 70 % of the map (about 2 km around the
+    // published position), then two finer grids around the highest reading:
+    // an 8,000 m summit is a few model cells wide, and a coarse grid misses it.
+    const STEPS = 9;
+    let centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    let span = { x: box.width * 0.7, y: box.height * 0.7 };
+    for (let pass = 0; pass < 3; pass += 1) {
+      for (let row = 0; row < STEPS; row += 1) {
+        for (let column = 0; column < STEPS; column += 1) {
+          const x = centre.x + span.x * (column / (STEPS - 1) - 0.5);
+          const y = centre.y + span.y * (row / (STEPS - 1) - 0.5);
+          await page.mouse.move(x, y);
+          await page.waitForTimeout(350);
+          const text = await elevationText(page);
+          const meters = metersOf(text);
+          if (meters !== null && meters > best.meters) {
+            best = {
+              meters,
+              text,
+              coordinates: await page.getByTestId('map-coordinates').textContent(),
+              x,
+              y,
+            };
+          }
         }
       }
+      centre = { x: best.x, y: best.y };
+      span = { x: (span.x / (STEPS - 1)) * 2, y: (span.y / (STEPS - 1)) * 2 };
     }
     await page.mouse.move(best.x, best.y);
     await page.waitForTimeout(800);
@@ -286,16 +324,37 @@ const PLAIN_POINTS = [
   { id: 'sukkur', name: 'Sukkur (city centre)', lon: 68.8574, lat: 27.7052, expected: '~65 m' },
   { id: 'multan', name: 'Multan (city centre)', lon: 71.5249, lat: 30.1575, expected: '~120 m' },
   { id: 'lahore', name: 'Lahore (city centre)', lon: 74.3436, lat: 31.5497, expected: '~215 m' },
-  { id: 'karachi-clifton', name: 'Karachi coast (Clifton beach)', lon: 67.0281, lat: 24.7907, expected: '0-10 m' },
+  {
+    id: 'karachi-clifton',
+    name: 'Karachi coast (Clifton beach)',
+    lon: 67.0281,
+    lat: 24.7907,
+    expected: '0-10 m',
+  },
   { id: 'karachi-centre', name: 'Karachi (Saddar)', lon: 67.03, lat: 24.86, expected: '~10-20 m' },
-  { id: 'arabian-sea', name: 'Arabian Sea, 30 km off Karachi', lon: 66.9, lat: 24.55, expected: '0 m' },
-  { id: 'islamabad', name: 'Islamabad (Zero Point)', lon: 73.0651, lat: 33.6938, expected: '~540 m' },
+  {
+    id: 'arabian-sea',
+    name: 'Arabian Sea, 30 km off Karachi',
+    lon: 66.9,
+    lat: 24.55,
+    expected: '0 m',
+  },
+  {
+    id: 'islamabad',
+    name: 'Islamabad (Zero Point)',
+    lon: 73.0651,
+    lat: 33.6938,
+    expected: '~540 m',
+  },
   { id: 'k2-base-camp', name: 'K2 base camp', lon: 76.513, lat: 35.835, expected: '~5,100 m' },
 ];
 job('b9-plain-elevations', async () => {
   const readings = [];
   for (const point of PLAIN_POINTS) {
-    const { context, page } = await open(`b9-${point.id}`, `#v=${point.lon},${point.lat},6000&b=terrain`);
+    const { context, page } = await open(
+      `b9-${point.id}`,
+      `#v=${point.lon},${point.lat},6000&b=terrain`,
+    );
     await settle(page);
     readings.push({ ...point, reading: await elevationText(page) });
     await context.close();
@@ -321,7 +380,10 @@ view('c09-lahore-dark-street', `#v=${LAHORE_FORT.lon},${LAHORE_FORT.lat},1100&b=
 view('c10-islamabad-streets-street', `#v=${ISLAMABAD.lon},${ISLAMABAD.lat},1700&b=streets`);
 view('c11-islamabad-dark-street', `#v=${ISLAMABAD.lon},${ISLAMABAD.lat},1700&b=dark`);
 view('c12-islamabad-dark-tilted', lookAt(ISLAMABAD, 0, -30, 9000, '&b=dark'));
-view('c13-islamabad-terrain-margalla', lookAt({ ...ISLAMABAD, lat: 33.74 }, 0, -20, 16_000, '&b=terrain'));
+view(
+  'c13-islamabad-terrain-margalla',
+  lookAt({ ...ISLAMABAD, lat: 33.74 }, 0, -20, 16_000, '&b=terrain'),
+);
 
 // Terrain and Dark side by side: the same link in two half-width windows, joined.
 job('c14-terrain-dark-side-by-side', async () => {
@@ -329,12 +391,17 @@ job('c14-terrain-dark-side-by-side', async () => {
   const link = lookAt({ lon: 73.05, lat: 33.9, alt: 800 }, 10, -32, 160_000);
   const pictures = [];
   for (const basemap of ['terrain', 'dark']) {
-    const { context, page } = await open(`c14-${basemap}`, `${link}&b=${basemap}`, { profile: half });
+    const { context, page } = await open(`c14-${basemap}`, `${link}&b=${basemap}`, {
+      profile: half,
+    });
     await settle(page);
     pictures.push((await page.screenshot()).toString('base64'));
     await context.close();
   }
-  const context = await browser.newContext({ viewport: { width: 1442, height: 900 }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({
+    viewport: { width: 1442, height: 900 },
+    deviceScaleFactor: 2,
+  });
   const page = await context.newPage();
   await page.setContent(
     `<body style="margin:0;display:flex;gap:2px;background:#000">${pictures
@@ -390,11 +457,15 @@ view('c18-urdu-settings', lookAt(CONCORDIA, 20, -22, 42_000, '&b=terrain'), {
     results['c18-dir'] = await page.evaluate(() => globalThis.document.documentElement.dir);
   },
 });
-view('c19-urdu-streets-lahore', `#v=${LAHORE_FORT.lon},${LAHORE_FORT.lat},1100&b=streets`, { language: 'ur' });
+view('c19-urdu-streets-lahore', `#v=${LAHORE_FORT.lon},${LAHORE_FORT.lat},1100&b=streets`, {
+  language: 'ur',
+});
 for (const basemap of ['terrain', 'streets']) {
   view(`c20-attribution-${basemap}`, `#v=71.5,30.2,900000&b=${basemap}`, {
     before: async (page) => {
-      results[`c20-attribution-line-${basemap}`] = await page.getByTestId('map-attribution-line').innerText();
+      results[`c20-attribution-line-${basemap}`] = await page
+        .getByTestId('map-attribution-line')
+        .innerText();
       await page.getByRole('button', { name: 'Show all credits' }).click();
       await page.waitForTimeout(300);
       results[`c20-attribution-full-${basemap}`] = await page
@@ -417,8 +488,15 @@ async function layoutOf(page) {
     for (const element of document.querySelectorAll('button, a[href], input, [role="slider"]')) {
       const box = element.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue;
-      if (box.left < -0.5 || box.top < -0.5 || box.right > innerWidth + 0.5 || box.bottom > innerHeight + 0.5) {
-        outside.push(`${element.getAttribute('aria-label') ?? element.textContent?.trim().slice(0, 30)} [${Math.round(box.left)},${Math.round(box.top)},${Math.round(box.right)},${Math.round(box.bottom)}]`);
+      if (
+        box.left < -0.5 ||
+        box.top < -0.5 ||
+        box.right > innerWidth + 0.5 ||
+        box.bottom > innerHeight + 0.5
+      ) {
+        outside.push(
+          `${element.getAttribute('aria-label') ?? element.textContent?.trim().slice(0, 30)} [${Math.round(box.left)},${Math.round(box.top)},${Math.round(box.right)},${Math.round(box.bottom)}]`,
+        );
       }
     }
     const small = [];
@@ -426,7 +504,9 @@ async function layoutOf(page) {
       const box = element.getBoundingClientRect();
       if (box.width === 0) continue;
       if (box.width < 40 || box.height < 40) {
-        small.push(`${element.getAttribute('aria-label')?.slice(0, 30) ?? element.textContent?.trim().slice(0, 30)} ${Math.round(box.width)}x${Math.round(box.height)}`);
+        small.push(
+          `${element.getAttribute('aria-label')?.slice(0, 30) ?? element.textContent?.trim().slice(0, 30)} ${Math.round(box.width)}x${Math.round(box.height)}`,
+        );
       }
     }
     return {
@@ -441,7 +521,9 @@ async function layoutOf(page) {
 
 function viewOf(url) {
   const params = new URLSearchParams(new URL(url).hash.replace(/^#/, ''));
-  const [lon, lat, height, heading = 0, pitch = -90] = (params.get('v') ?? '').split(',').map(Number);
+  const [lon, lat, height, heading = 0, pitch = -90] = (params.get('v') ?? '')
+    .split(',')
+    .map(Number);
   return { lon, lat, height, heading, pitch };
 }
 
@@ -480,32 +562,54 @@ async function gestures(page, report) {
 
   // Two fingers moving apart: zoom in.
   before = viewOf(page.url());
-  await touch('touchStart', [[cx - 30, cy], [cx + 30, cy]]);
+  await touch('touchStart', [
+    [cx - 30, cy],
+    [cx + 30, cy],
+  ]);
   for (let step = 1; step <= 12; step += 1) {
-    await touch('touchMove', [[cx - 30 - step * 8, cy], [cx + 30 + step * 8, cy]]);
+    await touch('touchMove', [
+      [cx - 30 - step * 8, cy],
+      [cx + 30 + step * 8, cy],
+    ]);
     await page.waitForTimeout(40);
   }
   await touch('touchEnd', []);
   after = await waitForChange(before, (a, b) => b.height < a.height * 0.9);
-  report.pinchOut = { before: before.height, after: after.height, zoomedIn: after.height < before.height * 0.9 };
+  report.pinchOut = {
+    before: before.height,
+    after: after.height,
+    zoomedIn: after.height < before.height * 0.9,
+  };
 
   // Two fingers moving up together: tilt.
   before = viewOf(page.url());
-  await touch('touchStart', [[cx - 40, cy + 100], [cx + 40, cy + 100]]);
+  await touch('touchStart', [
+    [cx - 40, cy + 100],
+    [cx + 40, cy + 100],
+  ]);
   for (let step = 1; step <= 12; step += 1) {
-    await touch('touchMove', [[cx - 40, cy + 100 - step * 12], [cx + 40, cy + 100 - step * 12]]);
+    await touch('touchMove', [
+      [cx - 40, cy + 100 - step * 12],
+      [cx + 40, cy + 100 - step * 12],
+    ]);
     await page.waitForTimeout(40);
   }
   await touch('touchEnd', []);
   after = await waitForChange(before, (a, b) => Math.abs(a.pitch - b.pitch) > 2);
-  report.twoFingerDragUp = { before: before.pitch, after: after.pitch, tilted: Math.abs(after.pitch - before.pitch) > 2 };
+  report.twoFingerDragUp = {
+    before: before.pitch,
+    after: after.pitch,
+    tilted: Math.abs(after.pitch - before.pitch) > 2,
+  };
 
   // A tap: the readout should say "Last tap".
   await touch('touchStart', [[cx + 20, cy - 40]]);
   await touch('touchEnd', []);
   await page.waitForTimeout(800);
   report.tap = {
-    source: await page.getByRole('group', { name: 'Position and elevation' }).getAttribute('data-source'),
+    source: await page
+      .getByRole('group', { name: 'Position and elevation' })
+      .getAttribute('data-source'),
     elevation: await elevationText(page),
   };
 }
@@ -515,9 +619,13 @@ for (const [id, device] of [
   ['iphone14', 'iPhone 14'],
 ]) {
   // The device profile as Playwright defines it (viewport, pixel ratio, touch, user agent), drawn by Chromium.
-  const { defaultBrowserType: _ignored, ...profile } = devices[device];
+  const profile = { ...devices[device] };
+  delete profile.defaultBrowserType;
   job(`d-${id}`, async () => {
-    const report = { device, profile: { viewport: profile.viewport, deviceScaleFactor: profile.deviceScaleFactor } };
+    const report = {
+      device,
+      profile: { viewport: profile.viewport, deviceScaleFactor: profile.deviceScaleFactor },
+    };
     {
       const { context, page } = await open(`d-${id}-home`, '', { profile });
       report.homeStats = await settle(page);
@@ -537,14 +645,22 @@ for (const [id, device] of [
       await context.close();
     }
     {
-      const { context, page } = await open(`d-${id}-karakoram`, lookAt(CONCORDIA, 20, -22, 42_000, '&b=terrain'), { profile });
+      const { context, page } = await open(
+        `d-${id}-karakoram`,
+        lookAt(CONCORDIA, 20, -22, 42_000, '&b=terrain'),
+        { profile },
+      );
       await settle(page);
       await shot(page, `d-${id}-4-karakoram.png`);
       report.karakoramLayout = await layoutOf(page);
       await context.close();
     }
     {
-      const { context, page } = await open(`d-${id}-gestures`, '#v=74.3436,31.5497,60000&b=streets', { profile });
+      const { context, page } = await open(
+        `d-${id}-gestures`,
+        '#v=74.3436,31.5497,60000&b=streets',
+        { profile },
+      );
       await settle(page);
       await gestures(page, report);
       await settle(page);
@@ -552,7 +668,11 @@ for (const [id, device] of [
       await context.close();
     }
     {
-      const { context, page } = await open(`d-${id}-urdu`, `#v=${LAHORE.lon},${LAHORE.lat},18000&b=streets`, { profile, language: 'ur' });
+      const { context, page } = await open(
+        `d-${id}-urdu`,
+        `#v=${LAHORE.lon},${LAHORE.lat},18000&b=streets`,
+        { profile, language: 'ur' },
+      );
       await settle(page);
       await page.locator('button[aria-expanded][aria-pressed]').first().tap();
       await waitForThumbnails(page);
@@ -561,8 +681,15 @@ for (const [id, device] of [
       await context.close();
     }
     {
-      const landscape = { ...profile, viewport: { width: profile.viewport.height, height: profile.viewport.width } };
-      const { context, page } = await open(`d-${id}-landscape`, lookAt(NANGA_PARBAT, 170, -18, 60_000, '&b=terrain'), { profile: landscape });
+      const landscape = {
+        ...profile,
+        viewport: { width: profile.viewport.height, height: profile.viewport.width },
+      };
+      const { context, page } = await open(
+        `d-${id}-landscape`,
+        lookAt(NANGA_PARBAT, 170, -18, 60_000, '&b=terrain'),
+        { profile: landscape },
+      );
       await settle(page);
       await shot(page, `d-${id}-7-landscape.png`);
       report.landscapeLayout = await layoutOf(page);
@@ -584,7 +711,9 @@ for (const { name, run } of jobs) {
     console.log(`ok   ${name} (${((Date.now() - started) / 1000).toFixed(0)} s)`);
   } catch (error) {
     failed += 1;
-    console.error(`FAIL ${name}: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
+    console.error(
+      `FAIL ${name}: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`,
+    );
     for (const context of browser.contexts()) await context.close();
   }
   writeFileSync(readingsFile, `${JSON.stringify(results, null, 2)}\n`);
@@ -592,6 +721,8 @@ for (const { name, run } of jobs) {
 await browser.close();
 
 if (problems.length > 0) {
-  console.error(`\n${problems.length} problem(s):\n${[...new Set(problems)].slice(0, 60).join('\n')}`);
+  console.error(
+    `\n${problems.length} problem(s):\n${[...new Set(problems)].slice(0, 60).join('\n')}`,
+  );
 }
 process.exitCode = failed > 0 || problems.length > 0 ? 1 : 0;

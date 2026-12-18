@@ -34,6 +34,7 @@ import { authPlugin } from './plugins/auth';
 import { registerErrorHandling } from './plugins/error-handler';
 import { API_CSP, registerOpenApi } from './plugins/openapi';
 import { createProviderRegistry } from './providers/registry';
+import { createImageryBudget, resolveBudgetLimits } from './providers/satellite/budget';
 import { createSatelliteService } from './providers/satellite/service';
 import type { ErrorReporter } from './sentry';
 import type { Valkey } from './valkey';
@@ -233,6 +234,27 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       );
     },
   });
+  const imageryBudget =
+    satellite.enabled && satellite.provider !== null && satellite.freeTilesPerMonth !== null
+      ? createImageryBudget({
+          store: valkey,
+          namespace: `pk3d:imagery-budget:${satellite.provider}`,
+          limits: resolveBudgetLimits(
+            {
+              perMonth: env.IMAGERY_TILES_PER_MONTH,
+              perDay: env.IMAGERY_TILES_PER_DAY,
+              perUserPerDay: env.IMAGERY_TILES_PER_USER_PER_DAY,
+            },
+            satellite.freeTilesPerMonth,
+          ),
+        })
+      : null;
+  if (imageryBudget !== null) {
+    app.log.info(
+      { provider: satellite.provider, ...imageryBudget.limits },
+      'satellite imagery is on; tile budget in force',
+    );
+  }
   const reportedProblems = new Map<string, string>();
   const mapConfig = createMapConfigService({
     dataDir: config.mapDataDir,
@@ -255,6 +277,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     providers: createProviderRegistry(env),
     realtime,
     satellite,
+    imageryBudget,
     mapConfig,
   };
 

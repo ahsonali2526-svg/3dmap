@@ -19,7 +19,8 @@ import {
  * - A slider (exaggeration) is pushed once, after it has been still for
  *   `sliderDebounceMs`: one history entry per adjustment, not one per step.
  * - A discrete camera move (Home, later: search results) pushes when the
- *   flight ends, after first saving where the camera was.
+ *   flight ends, after first saving where the camera was. A move that changes
+ *   nothing pushes nothing, and leaves no push behind for a later drag.
  * - When the fragment changes from outside (Back, Forward, an edited
  *   address), the state is applied to the map and nothing is written back.
  */
@@ -117,6 +118,23 @@ export class MapUrlSync {
     this.#cancel();
     this.#write('replace');
     this.#pendingMode = 'push';
+  }
+
+  /**
+   * The move started by `beginDiscreteMove` is over (the flight finished, or
+   * was interrupted). The push belongs to that move alone:
+   * - a write is already scheduled (the camera moved): it stays a push;
+   * - nothing is scheduled but the camera is somewhere new (a jump, as with
+   *   reduced motion, reports its only view change after this call): pushed now;
+   * - the camera did not move at all (Home pressed on the home view): the
+   *   pending push is dropped, so that the next unrelated drag replaces the
+   *   entry as every drag does instead of adding one.
+   */
+  endDiscreteMove(): void {
+    if (this.#disposed || this.#timer !== null) return;
+    const mode = this.#pendingMode;
+    this.#pendingMode = 'replace';
+    if (mode === 'push') this.#write('push');
   }
 
   /** The router reports a fragment (with or without `#`). Our own writes are recognised and ignored. */

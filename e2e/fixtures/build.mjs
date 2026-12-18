@@ -186,9 +186,11 @@ writeFileSync(
   JSON.stringify(
     {
       ...manifest,
-      version: `fixture-${manifest.version}`.slice(0, 64),
+      // A placeholder: the version is the fingerprint of the styles and of this
+      // data (infra/tiles/fingerprint.mjs), written by scripts/prepare-mapdata.mjs.
+      version: '000000000000',
       fixture: true,
-      note: `${NOTE} Vector data: world to zoom ${OSM_WORLD_MAX}, plus one box in Karachi (${OSM_DETAIL_BBOX}) at zoom 8-${OSM_DETAIL_MAX}; deeper zooms are drawn from those.`,
+      note: `${NOTE} Vector data: world to zoom ${OSM_WORLD_MAX}, plus one box in Karachi (${OSM_DETAIL_BBOX}) at zoom 8-${OSM_DETAIL_MAX}; deeper zooms are drawn from those. "version" here is a placeholder: e2e/scripts/prepare-mapdata.mjs writes the real fingerprint when it assembles the data directory.`,
     },
     null,
     2,

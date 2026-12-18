@@ -16,7 +16,7 @@ export const providerRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = as
       schema: {
         tags: ['system'],
         summary:
-          'Which key-gated providers are enabled. Never includes a key; a disabled one says why.',
+          'Which key-gated providers are enabled. Never includes a key; a disabled one says why. The satellite entry also carries what is known about the chosen provider and, when it is on, the tile budget counters.',
         response: {
           200: providersStatusResponseSchema,
           401: apiErrorSchema,
@@ -24,6 +24,19 @@ export const providerRoutes: FastifyPluginAsyncZod<{ context: AppContext }> = as
         },
       },
     },
-    () => ({ providers: context.providers.list() }),
+    async () => {
+      const usage = context.imageryBudget === null ? null : await context.imageryBudget.usage();
+      return {
+        providers: context.providers.list().map((status) =>
+          status.id === 'satellite_imagery'
+            ? {
+                ...status,
+                ...(context.satellite.note === null ? {} : { note: context.satellite.note }),
+                ...(usage === null ? {} : { usage }),
+              }
+            : status,
+        ),
+      };
+    },
   );
 };

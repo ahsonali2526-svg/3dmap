@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { mockMapConfig } from '@/test/map';
 import {
+  attributionCredits,
   attributionLines,
+  creditSegments,
   basemapOptions,
   resolveBasemap,
   thumbnailUrl,
@@ -116,6 +118,57 @@ describe('attributionLines', () => {
     ).toEqual([
       'Relief: Copernicus DEM; world backdrop: Terrain Tiles',
       '© OpenStreetMap contributors',
+    ]);
+  });
+});
+
+describe('creditSegments', () => {
+  const OSM = {
+    text: '© OpenStreetMap contributors',
+    url: 'https://www.openstreetmap.org/copyright',
+  };
+  const OMT = { text: '© OpenMapTiles', url: 'https://openmaptiles.org/' };
+  const NE = { text: 'Natural Earth', url: 'https://www.naturalearthdata.com/' };
+
+  it('links the named parts and leaves every other character as it was', () => {
+    const text = '© OpenMapTiles © OpenStreetMap contributors. Low zooms: Made with Natural Earth';
+    const segments = creditSegments(text, [NE, OSM, OMT]);
+    expect(segments).toEqual([
+      { text: '© OpenMapTiles', url: OMT.url },
+      { text: ' ' },
+      { text: '© OpenStreetMap contributors', url: OSM.url },
+      { text: '. Low zooms: Made with ' },
+      { text: 'Natural Earth', url: NE.url },
+    ]);
+    expect(segments.map((segment) => segment.text).join('')).toBe(text);
+  });
+
+  it('ignores a link whose text is not there, and keeps overlapping links apart', () => {
+    expect(creditSegments('plain credit', [OSM])).toEqual([{ text: 'plain credit' }]);
+    expect(
+      creditSegments('© OpenStreetMap contributors', [
+        { text: 'OpenStreetMap', url: 'https://example.org/a' },
+        OSM,
+      ]),
+    ).toEqual([{ text: '© OpenStreetMap contributors', url: OSM.url }]);
+    expect(creditSegments('', [OSM])).toEqual([]);
+  });
+});
+
+describe('attributionCredits', () => {
+  it('keeps the rule of attributionLines and gives each credit only its own links', () => {
+    const osm = { text: '© OSM', url: 'https://www.openstreetmap.org/copyright' };
+    expect(
+      attributionCredits([
+        { attribution: '© OMT © OSM', links: [osm, osm] },
+        { attribution: 'Copernicus (terrain)' },
+        { attribution: 'Copernicus (terrain)', links: [osm] },
+        null,
+        { attribution: undefined },
+      ]),
+    ).toEqual([
+      { text: '© OMT © OSM', links: [osm] },
+      { text: 'Copernicus (terrain)', links: [] },
     ]);
   });
 });

@@ -83,10 +83,22 @@ services:
     extends:
       file: compose.tiles.yaml
       service: tiles
+    # "extends" does not carry depends_on over, so it is stated here.
+    depends_on:
+      tiles-render:
+        condition: service_healthy
+      tiles-cache-owner:
+        condition: service_completed_successfully
+
+  tiles-cache-owner:
+    extends:
+      file: compose.tiles.yaml
+      service: tiles-cache-owner
 
   # /terrain and /tiles with the production routes (infra/caddy/mapdata.caddy).
   mapdata:
-    image: caddy:2-alpine
+    # Caddy v2.11.9 (the caddy:2-alpine tag on 2026-12-16), pinned by digest.
+    image: caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     command:
       ['caddy', 'run', '--config', '/etc/caddy/Caddyfile.mapdata-dev', '--adapter', 'caddyfile']
     environment:

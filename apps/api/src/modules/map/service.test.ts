@@ -25,14 +25,25 @@ const RELIEF = {
   attribution: 'relief credit',
 };
 const MANIFEST = {
-  version: 'region1-abc',
+  version: '0123456789ab',
   styles: ['streets', 'dark'],
   tileSize: 256,
   minzoom: 0,
   maxzoom: 18,
   world: { maxzoom: 8 },
   detail: { bbox: [59.5, 22.5, 79.5, 38.5] },
-  attribution: { text: '© OSM', lowZoomNote: 'Low zooms: Natural Earth' },
+  attribution: {
+    text: '© OMT © OSM',
+    lowZoomNote: 'Low zooms: Natural Earth',
+    links: [
+      { text: '© OSM', url: 'https://www.openstreetmap.org/copyright' },
+      { text: 'Natural Earth', url: 'https://www.naturalearthdata.com/' },
+      // Not in the text, not https, not a link at all: all three are dropped.
+      { text: 'Somebody else', url: 'https://example.org/' },
+      { text: '© OMT', url: 'javascript:alert(1)' },
+      'nonsense',
+    ],
+  },
 };
 const TILES = 'http://tiles.test';
 
@@ -150,11 +161,15 @@ describe('map config: everything built', () => {
     expect(byId(config.basemaps, 'streets')).toEqual({
       id: 'streets',
       available: true,
-      urlTemplate: '/tiles/basemap/region1-abc/streets/{z}/{x}/{y}.webp',
-      retinaUrlTemplate: '/tiles/basemap/region1-abc/streets/{z}/{x}/{y}@2x.webp',
+      urlTemplate: '/tiles/basemap/0123456789ab/streets/{z}/{x}/{y}.webp',
+      retinaUrlTemplate: '/tiles/basemap/0123456789ab/streets/{z}/{x}/{y}@2x.webp',
       minZoom: 0,
       maxZoom: 18,
-      attribution: '© OSM. Low zooms: Natural Earth',
+      attribution: '© OMT © OSM. Low zooms: Natural Earth',
+      attributionLinks: [
+        { text: '© OSM', url: 'https://www.openstreetmap.org/copyright' },
+        { text: 'Natural Earth', url: 'https://www.naturalearthdata.com/' },
+      ],
       tileSize: 256,
       worldMaxZoom: 8,
       detailBounds: [59.5, 22.5, 79.5, 38.5],
@@ -193,9 +208,34 @@ describe('map config: everything built', () => {
     expect(byId(config.basemaps, 'dark')).toMatchObject({ available: false, reason: 'not_built' });
   });
 
+  it('a renderer that does not hold the manifest version (404) is not built, and the operator is told why', async () => {
+    // The renderer answers only for the fingerprint of the files it has loaded:
+    // after a style edit without a new manifest, or while it restarts, that is a 404.
+    const problems: string[] = [];
+    const fetchTiles: FetchLike = (input) =>
+      Promise.resolve(
+        input.endsWith('/manifest.json')
+          ? Response.json(MANIFEST)
+          : new Response('Not found', { status: 404 }),
+      );
+    const config = await service({
+      fetch: fetchTiles,
+      onProblem: (_what, detail) => problems.push(detail),
+    }).get();
+    expect(byId(config.basemaps, 'streets')).toMatchObject({
+      available: false,
+      reason: 'not_built',
+    });
+    expect(byId(config.basemaps, 'dark')).toMatchObject({ available: false, reason: 'not_built' });
+    expect(problems.join('\n')).toContain('does not hold version 0123456789ab');
+    expect(problems.join('\n')).toContain('06-manifest.sh');
+  });
+
   it.each([
     ['is missing (404)', null],
     ['is malformed', { version: '../../etc', styles: [] }],
+    // Only a fingerprint is a version: the tile service refuses anything else.
+    ['has a free-text version', { ...MANIFEST, version: 'region261207-b76acf23' }],
   ])('reports streets and dark as not built when the manifest %s', async (_label, manifest) => {
     const { fetchTiles } = tileService(['streets', 'dark'], manifest);
     const config = await service({ fetch: fetchTiles }).get();

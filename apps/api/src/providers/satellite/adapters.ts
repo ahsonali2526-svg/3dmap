@@ -30,6 +30,7 @@ export function esriAdapter(options: AdapterOptions): SatelliteAdapter {
   const endpoint = options.endpoint ?? 'https://ibasemaps-api.arcgis.com';
   return {
     id: 'esri',
+    freeTilesPerMonth: 2_000_000,
     attribution:
       'Powered by Esri. Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
     maxZoom: 19,
@@ -49,6 +50,7 @@ export function mapboxAdapter(options: AdapterOptions): SatelliteAdapter {
   const endpoint = options.endpoint ?? 'https://api.mapbox.com';
   return {
     id: 'mapbox',
+    freeTilesPerMonth: 750_000,
     attribution: '© Mapbox © Maxar',
     maxZoom: 19,
     tileSize: 256,
@@ -68,6 +70,7 @@ export function maptilerAdapter(options: AdapterOptions): SatelliteAdapter {
   const endpoint = options.endpoint ?? 'https://api.maptiler.com';
   return {
     id: 'maptiler',
+    freeTilesPerMonth: 100_000,
     attribution: '© MapTiler © OpenStreetMap contributors',
     maxZoom: 20,
     tileSize: 256,
@@ -85,6 +88,15 @@ export function maptilerAdapter(options: AdapterOptions): SatelliteAdapter {
 const GOOGLE_SESSION_MARGIN_MS = 5 * 60_000;
 /** Used when the response does not carry a usable expiry. */
 const GOOGLE_SESSION_FALLBACK_MS = 60 * 60_000;
+/** Time limit of one createSession call. */
+const GOOGLE_SESSION_TIMEOUT_MS = 10_000;
+/** After a failed createSession, tile requests fail at once for this long instead of each asking Google again. */
+export const GOOGLE_SESSION_BACKOFF_MS = 30_000;
+
+function abortReason(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason;
+  return reason instanceof Error ? reason : new Error('aborted');
+}
 
 interface GoogleSession {
   token: string;
@@ -96,7 +108,9 @@ interface GoogleSession {
  * Google Map Tiles API, 2D satellite tiles. Every tile request needs a
  * session token from `createSession`; one token is shared by all visitors,
  * kept in memory only, and renewed shortly before it expires. Token requests
- * are not billed; tiles are.
+ * are not billed; tiles are. Creating the session does not depend on any one
+ * visitor's request (own time limit), and a failure is remembered for
+ * `GOOGLE_SESSION_BACKOFF_MS` so a rejected key is not retried per tile.
  *
  * Google's policies forbid storing tiles and require its `Cache-Control`
  * headers to be honoured, so there is no cap and no default here: the browser
@@ -108,15 +122,22 @@ export function googleAdapter(options: AdapterOptions): SatelliteAdapter {
   const now = options.now ?? Date.now;
   let session: GoogleSession | null = null;
   let pending: Promise<GoogleSession> | null = null;
+  /** After a failed createSession: no new attempt before this time. */
+  let failedUntil = 0;
 
-  async function createSession(signal: AbortSignal): Promise<GoogleSession> {
+  async function createSession(): Promise<GoogleSession> {
     const response = await doFetch(
       `${endpoint}/v1/createSession?key=${encodeURIComponent(options.key)}`,
       {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ mapType: 'satellite', language: 'en-US', region: 'PK' }),
-        signal,
+        // The key is in the URL: a redirect could carry it to another host.
+        redirect: 'error',
+        // Its own time limit, not a caller's signal: the session is shared by
+        // every waiting tile request, so one visitor panning away (which
+        // aborts that visitor's request) must not fail it for all the others.
+        signal: AbortSignal.timeout(GOOGLE_SESSION_TIMEOUT_MS),
       },
     );
     if (!response.ok) {
@@ -139,13 +160,23 @@ export function googleAdapter(options: AdapterOptions): SatelliteAdapter {
     return { token, refreshAt: Math.max(now(), expiresAt - GOOGLE_SESSION_MARGIN_MS) };
   }
 
-  async function currentSession(signal: AbortSignal): Promise<GoogleSession> {
-    if (session !== null && now() < session.refreshAt) return session;
+  function currentSession(): Promise<GoogleSession> {
+    if (session !== null && now() < session.refreshAt) return Promise.resolve(session);
+    // A rejected key or an outage: every tile request would otherwise send
+    // its own createSession to Google (up to the rate limit, per user).
+    if (pending === null && now() < failedUntil) {
+      return Promise.reject(new Error('Google createSession failed recently; not retried yet'));
+    }
     // One createSession call at a time, however many tiles are waiting.
-    pending ??= createSession(signal)
+    pending ??= createSession()
       .then((created) => {
         session = created;
+        failedUntil = 0;
         return created;
+      })
+      .catch((error: unknown) => {
+        failedUntil = now() + GOOGLE_SESSION_BACKOFF_MS;
+        throw error;
       })
       .finally(() => {
         pending = null;
@@ -153,8 +184,24 @@ export function googleAdapter(options: AdapterOptions): SatelliteAdapter {
     return pending;
   }
 
+  /** The shared session, or a rejection as soon as this caller's own signal aborts. */
+  function sessionFor(signal: AbortSignal): Promise<GoogleSession> {
+    if (signal.aborted) return Promise.reject(abortReason(signal));
+    const shared = currentSession();
+    return new Promise<GoogleSession>((resolve, reject) => {
+      const onAbort = (): void => {
+        reject(abortReason(signal));
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      shared.then(resolve, reject).finally(() => {
+        signal.removeEventListener('abort', onAbort);
+      });
+    });
+  }
+
   return {
     id: 'google',
+    freeTilesPerMonth: 100_000,
     attribution: 'Imagery © Google',
     maxZoom: 20,
     tileSize: 256,
@@ -162,7 +209,7 @@ export function googleAdapter(options: AdapterOptions): SatelliteAdapter {
     verification:
       'Request shape from docs/research/03 section A7 (createSession body fields marked unverified there). Not run against the live service. Google also requires its logo and the per-view data credits from its viewport endpoint, which are NOT implemented: only the fixed text "Imagery © Google" is shown.',
     buildRequest: async ({ z, x, y }: TileCoordinates, signal: AbortSignal) => {
-      const { token } = await currentSession(signal);
+      const { token } = await sessionFor(signal);
       return {
         url: `${endpoint}/v1/2dtiles/${z}/${x}/${y}?session=${encodeURIComponent(token)}&key=${encodeURIComponent(options.key)}`,
       };

@@ -1,6 +1,7 @@
 import { CircleAlertIcon, CircleCheckIcon, InfoIcon, XIcon } from 'lucide-react';
 import { Toast as ToastPrimitive } from 'radix-ui';
-import type { ComponentType } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { useToastStore, type ToastVariant } from '@/stores/toasts';
@@ -17,11 +18,48 @@ const ICON_COLOR: Record<ToastVariant, string> = {
   info: 'text-muted-foreground',
 };
 
+/**
+ * Where the toasts must be drawn to be seen. While an element is shown full
+ * screen (the map), the browser displays that element and nothing outside it,
+ * so the toasts move into it; otherwise they stay where the Toaster is mounted.
+ */
+function currentFullscreenElement(): Element | null {
+  // Not every browser has the property at all (iPhones before iOS 16.4).
+  const element: unknown = document.fullscreenElement;
+  return element instanceof Element ? element : null;
+}
+
+function useFullscreenElement(): Element | null {
+  const [element, setElement] = useState<Element | null>(currentFullscreenElement);
+  useEffect(() => {
+    const update = (): void => {
+      setElement(currentFullscreenElement());
+    };
+    update();
+    document.addEventListener('fullscreenchange', update);
+    return () => {
+      document.removeEventListener('fullscreenchange', update);
+    };
+  }, []);
+  return element;
+}
+
 /** Renders the toast queue. Mount once, near the root. */
 function Toaster() {
   const { t } = useTranslation();
   const toasts = useToastStore((state) => state.toasts);
   const dismiss = useToastStore((state) => state.dismiss);
+  const fullscreenElement = useFullscreenElement();
+  const viewport = (
+    <ToastPrimitive.Viewport
+      data-testid="toast-viewport"
+      className={cn(
+        'fixed inset-x-0 bottom-0 z-[60] m-0 flex list-none flex-col gap-2 p-3 outline-none',
+        'pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+        'sm:inset-x-auto sm:end-0 sm:w-[26rem] sm:p-4',
+      )}
+    />
+  );
 
   return (
     <ToastPrimitive.Provider label={t('toast.regionLabel')} swipeDirection="down">
@@ -72,13 +110,7 @@ function Toaster() {
           </ToastPrimitive.Root>
         );
       })}
-      <ToastPrimitive.Viewport
-        className={cn(
-          'fixed inset-x-0 bottom-0 z-[60] m-0 flex list-none flex-col gap-2 p-3 outline-none',
-          'pb-[max(0.75rem,env(safe-area-inset-bottom))]',
-          'sm:inset-x-auto sm:end-0 sm:w-[26rem] sm:p-4',
-        )}
-      />
+      {fullscreenElement === null ? viewport : createPortal(viewport, fullscreenElement)}
     </ToastPrimitive.Provider>
   );
 }

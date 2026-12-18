@@ -97,14 +97,15 @@ function BasemapSwitcher({ config, activeId, onSelect }: BasemapSwitcherProps) {
               </label>
               {option.reason !== null && (
                 <p id={reasonId} className="mt-1 text-xs leading-snug text-muted-foreground">
-                  {option.reason === 'missing_key' ? (
+                  {option.reason === 'missing_key' || option.reason === 'provider_terms' ? (
+                    // Both are settled on the keys page, which says what to do.
                     <Link
                       to="/settings/keys"
                       aria-label={t('map.basemaps.keysLinkFor', { name: label })}
                       className="inline-flex min-h-6 items-center gap-1 rounded-sm text-marker underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-ring"
                     >
                       <KeyRoundIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                      {t('map.basemaps.missing_key')}
+                      {t(`map.basemaps.${option.reason}`)}
                     </Link>
                   ) : (
                     <>

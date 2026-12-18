@@ -176,6 +176,19 @@ export const providerEnvSchema = z.object({
       .optional(),
   ),
   SATELLITE_API_KEY: optionalString(),
+  /**
+   * `true` switches on a satellite provider whose terms this build is known
+   * not to meet (google, mapbox). Anything else, or blank, leaves it off.
+   */
+  SATELLITE_ALLOW_UNVERIFIED: z.preprocess(
+    (value) => (typeof value === 'string' ? value.trim().toLowerCase() : value),
+    z
+      .enum(['', 'true', 'false', '1', '0', 'yes', 'no', 'on', 'off'], {
+        error: 'must be true or false',
+      })
+      .optional()
+      .transform((word) => word === 'true' || word === '1' || word === 'yes' || word === 'on'),
+  ),
   TOMTOM_API_KEY: optionalString(),
   MAPILLARY_ACCESS_TOKEN: optionalString(),
   ANTHROPIC_API_KEY: optionalString(),

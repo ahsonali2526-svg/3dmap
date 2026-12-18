@@ -84,3 +84,28 @@ export function lightElevationForHeight(cameraHeight: number): number {
   const t = Math.log(cameraHeight / START) / Math.log(END / START);
   return LOW + (HIGH - LOW) * t;
 }
+
+/** Seconds a camera flight takes by default. */
+export const DEFAULT_FLIGHT_SECONDS = 1.2;
+
+/**
+ * How long a camera flight may take. Someone who asked their system to reduce
+ * motion gets a jump (0) whatever was requested: a flight across the country
+ * is the largest motion the map has.
+ */
+export function flightDuration(requested: number | undefined, reducedMotion: boolean): number {
+  if (reducedMotion) return 0;
+  const seconds = requested ?? DEFAULT_FLIGHT_SECONDS;
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+}
+
+/**
+ * The pitch after tilting by `delta` degrees when the camera is turned in
+ * place (no ground at the screen centre to orbit around: the view is mostly
+ * sky). Controls never tilt flatter than `flattest`; a camera that is already
+ * above that (a link, or free look with the mouse) may come down from where
+ * it is but is not pushed further up.
+ */
+export function lookPitch(current: number, delta: number, flattest: number): number {
+  return clamp(current + delta, -90, Math.max(flattest, current));
+}

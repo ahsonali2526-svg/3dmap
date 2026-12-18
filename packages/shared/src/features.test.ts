@@ -85,6 +85,7 @@ describe('resolveFeatureStatuses', () => {
       resolveFeatureStatus('satellite_imagery', {
         SATELLITE_PROVIDER: 'google',
         GOOGLE_MAPS_API_KEY: 'k',
+        SATELLITE_ALLOW_UNVERIFIED: true,
       }).enabled,
     ).toBe(true);
     // Another provider must not borrow the Google key.
@@ -94,6 +95,37 @@ describe('resolveFeatureStatuses', () => {
         GOOGLE_MAPS_API_KEY: 'k',
       }).enabled,
     ).toBe(false);
+  });
+
+  it('a provider whose terms are not met stays off with a key, until the operator accepts that', () => {
+    for (const provider of ['google', 'mapbox'] as const) {
+      const keys = { SATELLITE_PROVIDER: provider, SATELLITE_API_KEY: 'k' };
+      expect(resolveFeatureStatus('satellite_imagery', keys)).toEqual({
+        id: 'satellite_imagery',
+        enabled: false,
+        reason: 'terms_not_met',
+      });
+      expect(
+        resolveFeatureStatus('satellite_imagery', { ...keys, SATELLITE_ALLOW_UNVERIFIED: false })
+          .enabled,
+      ).toBe(false);
+      expect(
+        resolveFeatureStatus('satellite_imagery', { ...keys, SATELLITE_ALLOW_UNVERIFIED: true })
+          .enabled,
+      ).toBe(true);
+    }
+    // Without a key the answer is still "no key": that is what to fix first.
+    expect(resolveFeatureStatus('satellite_imagery', { SATELLITE_PROVIDER: 'mapbox' }).reason).toBe(
+      'missing_key',
+    );
+    for (const provider of ['esri', 'maptiler'] as const) {
+      expect(
+        resolveFeatureStatus('satellite_imagery', {
+          SATELLITE_PROVIDER: provider,
+          SATELLITE_API_KEY: 'k',
+        }).enabled,
+      ).toBe(true);
+    }
   });
 
   it('names the variables to set for every feature', () => {

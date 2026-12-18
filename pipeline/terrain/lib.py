@@ -89,25 +89,69 @@ def download(url: str, dest: Path, *, retries: int = 5, verify_md5_etag: bool = 
     raise RuntimeError(f"download failed: {url}: {last}")
 
 
+def atomic_write_bytes(path: Path, data: bytes) -> None:
+    """Write a file so that it is either absent, the old version, or complete."""
+    tmp = path.with_name(f"{path.name}.tmp{os.getpid()}")
+    with open(tmp, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(path)
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    atomic_write_bytes(path, text.encode())
+
+
+def atomic_save_npy(path: Path, array) -> None:
+    """np.save under a temporary name, then rename: an interrupted run never leaves a
+    truncated .npy that the next run would take for a finished one."""
+    import numpy as np
+
+    tmp = path.with_name(f"{path.name}.tmp{os.getpid()}")
+    with open(tmp, "wb") as f:
+        np.save(f, array)
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(path)
+
+
 def append_source(
-    *, source: str, used_for: str, url: str, licence: str, checksum: str, date: str | None = None
+    *,
+    source: str,
+    used_for: str,
+    url: str,
+    licence: str,
+    checksum: str,
+    date: str | None = None,
+    fetched: bool = True,
+    sources_md: Path | None = None,
 ) -> bool:
-    """Append one row to the table in SOURCES.md (idempotent for the same source+date+checksum)."""
+    """Record one retrieval in the table in SOURCES.md. Returns True when a row was added.
+
+    The "Retrieved" column must be the day the bytes were really downloaded, so:
+    * ``fetched=False`` (every file was already on disk) adds a row only when this
+      source + checksum has never been recorded, e.g. because an earlier run was
+      interrupted between the download and this call;
+    * a source + checksum that is already listed is never listed again, whatever the
+      date: re-running the pipeline on a later day does not invent a second retrieval.
+    """
+    path = sources_md or SOURCES_MD
     date = date or dt.date.today().isoformat()
     row = f"| {source} | {used_for} | {url} | {licence} | {date} | `{checksum}` |"
     with open("/tmp/pk3d-sources.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        lines = SOURCES_MD.read_text().splitlines()
-        key = (source, date, f"`{checksum}`")
+        lines = path.read_text().splitlines()
+        key = (source, f"`{checksum}`")
         for ln in lines:
             cells = [c.strip() for c in ln.strip().strip("|").split("|")]
-            if len(cells) >= 6 and (cells[0], cells[4], cells[5]) == key:
+            if len(cells) >= 6 and (cells[0], cells[5]) == key:
                 return False
+        if not fetched:
+            print(f"SOURCES.md: no row for an existing download; recording it now: {source[:60]}", flush=True)
         start = next(i for i, ln in enumerate(lines) if ln.strip() == "## Table")
         last = max(i for i in range(start, len(lines)) if lines[i].startswith("|") and all(
             lines[j].startswith("|") or not lines[j].strip() for j in range(start + 1, i)))
         lines.insert(last + 1, row)
-        tmp = SOURCES_MD.with_suffix(".md.tmp")
-        tmp.write_text("\n".join(lines) + "\n")
-        tmp.replace(SOURCES_MD)
+        atomic_write_text(path, "\n".join(lines) + "\n")
     return True

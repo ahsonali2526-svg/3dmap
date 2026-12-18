@@ -27,7 +27,7 @@ import { MapPanel } from './components/map-panel';
 import { NavControls } from './components/nav-controls';
 import { PositionReadout } from './components/position-readout';
 import { ScaleBar } from './components/scale-bar';
-import { attributionLines, resolveBasemap, toBasemapSource, useMapConfig } from './map-config';
+import { attributionCredits, resolveBasemap, toBasemapSource, useMapConfig } from './map-config';
 import { MapContext, type MapContextValue } from './map-context';
 import { useMapStore } from './map-store';
 import { useMapEngine } from './use-map-engine';
@@ -188,7 +188,8 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
       goHome: () => {
         if (engine === null) return;
         sync.beginDiscreteMove();
-        void engine.flyTo({ kind: 'bounds', bounds: home });
+        // Finished or interrupted: either way this move's claim on a history entry ends here.
+        void engine.flyTo({ kind: 'bounds', bounds: home }).finally(sync.endDiscreteMove);
       },
       currentLink: () => {
         const link = new URL(window.location.href);
@@ -273,12 +274,23 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
 
   const credits = useMemo(
     () =>
-      attributionLines([
-        activeBasemap?.attribution,
-        terrain.available && !terrainFailed ? terrain.attribution : null,
-        ...layers.map((layer) => layerRegistry.get(layer.id)?.attribution),
+      attributionCredits([
+        activeBasemap === null
+          ? null
+          : { attribution: activeBasemap.attribution, links: activeBasemap.attributionLinks },
+        terrain.available && !terrainFailed
+          ? { attribution: terrain.attribution, links: terrain.attributionLinks }
+          : null,
+        ...layers.map((layer) => ({ attribution: layerRegistry.get(layer.id)?.attribution })),
       ]),
-    [activeBasemap, terrain.available, terrain.attribution, terrainFailed, layers],
+    [
+      activeBasemap,
+      terrain.available,
+      terrain.attribution,
+      terrain.attributionLinks,
+      terrainFailed,
+      layers,
+    ],
   );
 
   // --------------------------------------------------------------- keyboard
@@ -379,7 +391,7 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
                 <ScaleBar />
                 <PositionReadout />
               </div>
-              <Attribution lines={credits} className="ms-auto sm:max-w-[min(60%,34rem)]" />
+              <Attribution credits={credits} className="ms-auto sm:max-w-[min(60%,34rem)]" />
             </div>
           </div>
         </MapContext>

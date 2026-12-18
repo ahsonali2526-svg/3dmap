@@ -11,7 +11,8 @@ import { z } from 'zod';
  * - A basemap that cannot be shown is still listed, with `available: false`
  *   and a `reason`; the UI then shows it disabled ("Add a key to enable" for
  *   `missing_key`). Nothing is substituted in its place.
- * - `attribution` is the legal credit text and is shown verbatim.
+ * - `attribution` is the legal credit text and is shown verbatim;
+ *   `attributionLinks` names the parts of it that the licence wants linked.
  */
 export const MAP_CONFIG_PATH = '/api/map/config';
 
@@ -28,8 +29,10 @@ export const DEFAULT_BASEMAP_ID: BasemapId = 'terrain';
  * Why a basemap is off.
  * - `missing_key`: it needs a provider key that the server does not have.
  * - `not_built`: its tiles have not been generated on this deployment.
+ * - `provider_terms`: the key is there, but this build does not meet the
+ *   provider's terms and the operator has not overridden that.
  */
-export const BASEMAP_UNAVAILABLE_REASONS = ['missing_key', 'not_built'] as const;
+export const BASEMAP_UNAVAILABLE_REASONS = ['missing_key', 'not_built', 'provider_terms'] as const;
 
 export type BasemapUnavailableReason = (typeof BASEMAP_UNAVAILABLE_REASONS)[number];
 
@@ -70,10 +73,33 @@ const tileTemplateSchema = urlSchema.refine(
   { error: 'tile URL template must contain {z}, {x} and {y}' },
 );
 
+/**
+ * A part of an `attribution` text that must be shown as a link to its source
+ * (OpenStreetMap's copyright page, for instance). `text` occurs verbatim in
+ * the `attribution` it belongs to; the UI turns that occurrence into a link
+ * and shows everything else as plain text. Exports keep the plain text.
+ * The one place where the map points at another origin, so: https only.
+ */
+export const attributionLinkSchema = z.object({
+  text: z.string().min(1).max(200),
+  url: z
+    .string()
+    .max(500)
+    .refine((value) => /^https:\/\/[a-z0-9.-]+(\/[^\s"'<>]*)?$/i.test(value), {
+      error: 'must be an https URL',
+    }),
+});
+
+export type AttributionLink = z.infer<typeof attributionLinkSchema>;
+
+const attributionLinksSchema = z.array(attributionLinkSchema).max(8);
+
 export const terrainConfigSchema = z.object({
   /** Base URL of the quantized-mesh tileset; `<url>/layer.json` must exist. */
   url: urlSchema,
   attribution: z.string().max(2000),
+  /** Optional: the parts of `attribution` that are links. */
+  attributionLinks: attributionLinksSchema.optional(),
   /** Deepest level that holds real data; the engine upsamples beyond it. */
   maxZoom: zoomSchema,
   /** `false`: the tiles are not on this deployment. The globe is then drawn flat, and the UI says so. */
@@ -107,6 +133,8 @@ export const basemapConfigSchema = z
     minZoom: zoomSchema,
     maxZoom: zoomSchema,
     attribution: z.string().max(2000),
+    /** Optional: the parts of `attribution` that are links. */
+    attributionLinks: attributionLinksSchema.optional(),
     /** Edge of a standard tile in pixels (retina tiles are twice this). */
     tileSize: z.union([z.literal(256), z.literal(512)]),
     /**

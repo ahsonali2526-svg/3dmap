@@ -50,6 +50,17 @@ Known limits, stated plainly:
   Boundaries are drawn as OpenStreetMap and Natural Earth map them (the Line of
   Control dashed) and have not been reviewed against the Survey of Pakistan's
   depiction.
+- Place names on Streets and Dark are painted into the tiles and lie on the
+  ground. Where the 3D engine draws near and far ground at different detail,
+  names change size by a factor of two across a visible line (for example
+  across the north of the first view of Pakistan on Streets), and on steep
+  ground seen from an angle they are stretched. Names drawn as separate labels
+  that face the viewer belong to Phase 2.
+- The Terrain basemap has no names or borders. Its picture goes to zoom 12
+  (about 33 m a pixel at this latitude, the resolution of the elevation data
+  it is painted from), so from a few kilometres above the ground it is soft:
+  there is no finer open elevation data to paint. The terrain mesh itself is
+  about 30 m.
 - Lighting is a fixed light from the north-west, not the sun. The relief
   basemap has hillshade painted in, so slopes are shaded twice on it.
 - Accounts are created by an administrator with a password; there is no
@@ -99,23 +110,23 @@ The tiles are built from open data by two pipelines, into `data/` (git-ignored).
 Both can be stopped and started again: finished work is not redone. Every
 source, with its licence and attribution, is recorded in [SOURCES.md](SOURCES.md).
 
-| What                                 | Command (from the repository root) | Output                                                                                                                | Size                                                                                | Disk                                                                                                  |
-| ------------------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Terrain mesh and the Terrain basemap | `bash pipeline/terrain/run_all.sh` | `data/terrain/tiles/mesh` (quantized-mesh, levels 0-13, 721,578 tiles), `data/terrain/tiles/relief` (WebP, zoom 0-11) | 8.4 GB + 194 MB served; 12 GB of source rasters and 0.8 GB of working files besides | 22 GB of disk in all while building (measured)                                                        |
-| Streets and Dark                     | `bash pipeline/osm/build.sh`       | `data/tiles/pk-osm-world.pmtiles` (zoom 0-7), `pk-osm-detail.pmtiles` (zoom 8-14), fonts, sprites, manifest           | 1.2 GB served; 3.4 GB of extracts and tools besides                                 | 4.6 GB of disk in all (measured); reads the 96 GB OSM planet file over the network without storing it |
+| What                                 | Command (from the repository root) | Output                                                                                                                              | Size                                                                                | Disk                                                                                                  |
+| ------------------------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Terrain mesh and the Terrain basemap | `bash pipeline/terrain/run_all.sh` | `data/terrain/tiles/mesh` (quantized-mesh, levels 0-13, 721,578 tiles), `data/terrain/tiles/relief` (WebP, zoom 0-12, 75,925 tiles) | 8.4 GB + 589 MB served; 12 GB of source rasters and 0.8 GB of working files besides | 22 GB of disk in all while building (measured)                                                        |
+| Streets and Dark                     | `bash pipeline/osm/build.sh`       | `data/tiles/pk-osm-world.pmtiles` (zoom 0-7), `pk-osm-detail.pmtiles` (zoom 8-14), fonts, sprites, manifest                         | 1.2 GB served; 3.4 GB of extracts and tools besides                                 | 4.6 GB of disk in all (measured); reads the 96 GB OSM planet file over the network without storing it |
 
 Details, options and checks: [pipeline/terrain/README.md](pipeline/terrain/README.md),
 [pipeline/osm/README.md](pipeline/osm/README.md).
 
 How it reaches the browser:
 
-| Path                                                    | Served by                                                                                                        | Caching                                                           |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `/terrain/v-<hash>/...`                                 | Caddy, files from `data/terrain/tiles/mesh` (stored gzip-compressed, sent as such)                               | one year, immutable; the hash changes when the tileset is rebuilt |
-| `/tiles/relief/v-<hash>/{z}/{x}/{y}.webp`               | Caddy, files from `data/terrain/tiles/relief`                                                                    | one year, immutable                                               |
-| `/tiles/basemap/{version}/{style}/{z}/{x}/{y}[@2x].png` | tileserver-gl draws the tile from the vector tiles; nginx keeps it (up to `TILES_CACHE_MAX_SIZE`, default 20 GB) | 30 days, immutable; the version changes with the data             |
-| `/api/imagery/satellite/{z}/{x}/{y}`                    | the API, from the provider chosen in `.env`, for signed-in users                                                 | private; never stored on the server                               |
-| `GET /api/map/config`                                   | the API: what is built and reachable right now (checked at most every 15 seconds)                                | not cached                                                        |
+| Path                                                     | Served by                                                                                                        | Caching                                                                                                  |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `/terrain/v-<hash>/...`                                  | Caddy, files from `data/terrain/tiles/mesh` (stored gzip-compressed, sent as such)                               | one year, immutable; the hash changes when the tileset is rebuilt                                        |
+| `/tiles/relief/v-<hash>/{z}/{x}/{y}.webp`                | Caddy, files from `data/terrain/tiles/relief`                                                                    | one year, immutable                                                                                      |
+| `/tiles/basemap/{version}/{style}/{z}/{x}/{y}[@2x].webp` | tileserver-gl draws the tile from the vector tiles; nginx keeps it (up to `TILES_CACHE_MAX_SIZE`, default 20 GB) | 30 days, immutable; the version is the fingerprint of the styles and data, and no other version is drawn |
+| `/api/imagery/satellite/{z}/{x}/{y}`                     | the API, from the provider chosen in `.env`, for signed-in users                                                 | private; never stored on the server                                                                      |
+| `GET /api/map/config`                                    | the API: what is built and reachable right now (checked at most every 15 seconds)                                | not cached                                                                                               |
 
 Terrain, relief, Streets and Dark tiles need **no sign-in**: they are derived
 from open data, and public responses can be cached by browsers and a CDN. They
@@ -204,6 +215,23 @@ cache keeps them, each user is limited to `IMAGERY_RATE_LIMIT_PER_MINUTE` tiles
 (default 1,200), a provider request is abandoned after 10 seconds, and
 redirects are not followed.
 
+Spending is capped on the server, in tiles: per user per day, all users per
+day, and all users per month (UTC), counted in Valkey. Beyond a limit the
+proxy answers `429` with the reason until the period is over; the other
+basemaps are not affected. Unless set (`IMAGERY_TILES_PER_MONTH`,
+`IMAGERY_TILES_PER_DAY`, `IMAGERY_TILES_PER_USER_PER_DAY` in `.env`) the
+limits are derived from the provider's free allowance in the table below:
+month = 90 % of it, day = month / 15, one user = day / 4 (Esri: 1,800,000 /
+120,000 / 30,000). `0` fetches nothing (a kill switch). The counters are shown
+on `/settings/keys`. The free allowances are the researched figures, some
+unconfirmed: check them against your own plan.
+
+`google` and `mapbox` stay **off even with a key**
+(`reason: "terms_not_met"`, shown on `/settings/keys` with the explanation),
+because this build is known not to meet their terms (see the State column).
+`SATELLITE_ALLOW_UNVERIFIED=true` switches them on; set it only after settling
+the terms with the provider yourself.
+
 Running cost: a 3D view loads a few hundred imagery tiles, and every tile is
 billed. The "5 M tiles/month" column is the list price for five million tiles
 in one month, worked out in `docs/research/06`; your traffic decides the real
@@ -252,4 +280,7 @@ Map data and fonts come from open sources, each with its own licence and
 required credit; [SOURCES.md](SOURCES.md) lists them (it is extended by the
 pipelines as sources are added). The credits of whatever is on screen are shown
 on the map itself. Tiles derived from OpenStreetMap are published under the
-ODbL. Fonts are bundled under the SIL Open Font License.
+ODbL; the OpenStreetMap and OpenMapTiles credits on the map are links to
+their licence pages. Fonts are bundled under the SIL Open Font License; the 3D
+engine (CesiumJS, Apache 2.0) ships with its licence file at
+`/cesiumStatic/LICENSE.md`.

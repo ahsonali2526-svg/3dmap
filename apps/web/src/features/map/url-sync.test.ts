@@ -142,6 +142,59 @@ describe('MapUrlSync', () => {
     expect(world.writes[2]?.mode).toBe('replace');
   });
 
+  it('for Home on the home view: nothing moves, nothing is pushed, and the next drag replaces as usual', () => {
+    const { world, sync } = setup('#v=74.3436,31.5497,9000,20,-40');
+    world.view = LAHORE;
+
+    // Home is pressed where the camera already is: the flight ends without a view change.
+    sync.beginDiscreteMove();
+    sync.endDiscreteMove();
+    vi.advanceTimersByTime(1000);
+    expect(world.writes).toEqual([]);
+
+    // Minutes later, an ordinary drag.
+    vi.advanceTimersByTime(5 * 60_000);
+    world.view = { ...LAHORE, lon: LAHORE.lon + 0.5 };
+    sync.viewChanged();
+    vi.advanceTimersByTime(300);
+    expect(world.writes).toEqual([{ fragment: 'v=74.8436,31.5497,9000,20,-40', mode: 'replace' }]);
+  });
+
+  it('for Home as a jump (reduced motion): the arrival is pushed although the view change comes after the flight ended', () => {
+    const { world, sync } = setup();
+    world.view = LAHORE;
+    sync.viewChanged();
+    sync.beginDiscreteMove();
+    expect(world.writes).toHaveLength(1);
+
+    // The camera is already there when the flight reports its end; the frame
+    // that announces the new view is drawn afterwards.
+    world.view = { ...LAHORE, height: 2_000_000, pitch: -90, heading: 0 };
+    sync.endDiscreteMove();
+    expect(world.writes[1]).toEqual({ fragment: 'v=74.3436,31.5497,2000000', mode: 'push' });
+    sync.viewChanged();
+    vi.advanceTimersByTime(300);
+    expect(world.writes).toHaveLength(2);
+
+    // And the push does not linger.
+    world.view = { ...LAHORE, height: 500_000, pitch: -90, heading: 0 };
+    sync.viewChanged();
+    vi.advanceTimersByTime(300);
+    expect(world.writes[2]?.mode).toBe('replace');
+  });
+
+  it('for Home interrupted in flight: the scheduled push is kept', () => {
+    const { world, sync } = setup();
+    world.view = LAHORE;
+    sync.viewChanged();
+    sync.beginDiscreteMove();
+    world.view = { ...LAHORE, height: 300_000 };
+    sync.viewChanged();
+    sync.endDiscreteMove(); // the person grabbed the map
+    vi.advanceTimersByTime(300);
+    expect(world.writes[1]?.mode).toBe('push');
+  });
+
   it('applies Back and Forward to the map and writes nothing back', () => {
     const { world, sync } = setup('#v=74.3436,31.5497,9000,20,-40&b=dark');
     world.view = LAHORE;

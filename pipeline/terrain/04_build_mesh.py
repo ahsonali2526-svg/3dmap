@@ -351,11 +351,15 @@ def write_layer_json() -> dict:
     layer = {
         "tilejson": "2.1.0",
         "name": "pk3d-terrain",
-        "description": "Pakistan terrain from Copernicus GLO-30, heights above the WGS84 ellipsoid "
-                       "(EGM2008 geoid applied). Outside 60-79 E, 23-39 N: low-resolution world relief.",
+        # Shown to map users as the "terrain coverage" note, so it is written for
+        # them. The datum (ellipsoidal heights, EGM2008 in geoid.json) is in the README.
+        "description": "Detailed terrain (Copernicus GLO-30, about 30 m) covers 60-79 E, 23-39 N. "
+                       "The rest of the world is a low-resolution backdrop.",
         "version": "1.0.0",
         "format": "quantized-mesh-1.0",
-        "attribution": C.GLO30_ATTRIBUTION,
+        # Levels 0-6 are the world backdrop (Terrain Tiles, Natural Earth), so those
+        # sources are credited here too, not only on the relief basemap.
+        "attribution": C.TERRAIN_ATTRIBUTION,
         "scheme": "tms",
         "extensions": ["octvertexnormals"],
         "tiles": ["{z}/{x}/{y}.terrain?v={version}"],

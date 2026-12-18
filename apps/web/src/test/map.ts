@@ -54,6 +54,13 @@ export function mockMapConfig(patch: Partial<MapConfigResponse> = {}): MapConfig
         minZoom: 0,
         maxZoom: 18,
         attribution: '© OpenMapTiles © OpenStreetMap contributors',
+        attributionLinks: [
+          { text: '© OpenMapTiles', url: 'https://openmaptiles.org/' },
+          {
+            text: '© OpenStreetMap contributors',
+            url: 'https://www.openstreetmap.org/copyright',
+          },
+        ],
         tileSize: 256,
       },
       {

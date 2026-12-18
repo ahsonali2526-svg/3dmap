@@ -27,8 +27,9 @@ internet ─► web (Caddy :80/:443) ─► api ─► postgres
 | `migrate` | the `api` image | Applies pending migrations as the database owner, sets the application role's password, then exits; `api` and `worker` wait for it |
 | `postgres` | `infra/docker/postgres.Dockerfile` (`postgis/postgis:18-3.7`) | Data in the `pgdata` volume |
 | `valkey` | `valkey/valkey:9.2-alpine` | Rate-limit counters, pub/sub and job queues; password required; data in `valkey-data` |
-| `tiles-render` | `maptiler/tileserver-gl` 5.7.0 (pinned by digest) | Draws Streets and Dark raster tiles from the vector tiles in the map data directory. Waits, healthy, when they are not built |
-| `tiles` | `nginx` 1.30 (pinned by digest) | Keeps every drawn tile in the `tiles-cache` volume; the only thing Caddy and the API ask for basemap tiles |
+| `tiles-render` | `maptiler/tileserver-gl` 5.7.0 (pinned by digest) | Draws Streets and Dark raster tiles from the vector tiles in the map data directory. Waits, healthy, when they are not built; restarts itself when the styles or the data change; answers only for the fingerprint of the files it has loaded |
+| `tiles` | `nginx` 1.30 (pinned by digest) | Keeps every drawn tile in the `tiles-cache` volume and limits request rates per client; the only thing Caddy and the API ask for basemap tiles. Runs as the unprivileged `nginx` user (101), read-only, without capabilities |
+| `tiles-cache-owner` | the `nginx` image | One-shot: gives the `tiles-cache` volume to user 101 (`chown`, the only capability it has), then exits; `tiles` waits for it |
 
 Networks and credentials:
 
@@ -198,12 +199,33 @@ its sources to `SOURCES.md`. See `pipeline/terrain/README.md` and
 not `data/`, build there or move the result: the stack expects
 `<dir>/terrain/tiles/mesh`, `<dir>/terrain/tiles/relief` and `<dir>/tiles`.
 
-No restart is needed afterwards. The API looks again every 15 seconds, the
-renderer starts by itself when its files appear, and Caddy reads the files on
-each request. After **re**building, tiles get new addresses (a version in the
-path), so browsers and the tile cache do not serve old ones; restart the
-renderer so it reopens the new files:
-`docker compose -f compose.prod.yaml restart tiles-render`.
+No restart is needed afterwards, neither after a first build nor after a
+rebuild or a style edit. The API looks again every 15 seconds, the renderer
+starts by itself when its files appear, and Caddy reads the files on each
+request.
+
+**Basemap version.** Every Streets and Dark tile address carries a version:
+the fingerprint (12 hex digits, `infra/tiles/fingerprint.mjs`) of the styles,
+`infra/tiles/config.json`, sprites, fonts and vector tiles. Three parties
+compute it with the same function and must agree:
+
+- the renderer serves a style only under the fingerprint of the files it has
+  loaded, checks every `TILES_WATCH_SECONDS` (default 5) whether they changed,
+  and restarts itself when they did;
+- `pipeline/osm/06-manifest.sh` writes it into `tiles/basemap-manifest.json`
+  (`build.sh` runs it as its last step);
+- the API hands the app addresses with the manifest's version.
+
+So a picture drawn from old styles or data can never be stored or served
+under a new address, whatever is restarted or not, and any other version in an
+address is `404`, not drawn and not stored. The other side of it: **after
+editing anything in `infra/tiles/styles` or `infra/tiles/config.json`, run
+`bash pipeline/osm/06-manifest.sh`** (a data rebuild does it by itself). Until
+the manifest names the fingerprint the renderer holds, `GET /api/map/config`
+reports Streets and Dark as not available, with the reason in the API log,
+rather than show tiles of unknown age. Tiles of earlier versions stay in the
+cache volume until they are evicted (least recently used first, or unused for
+180 days); they cannot be reached.
 If the map data directory itself is deleted and re-created, restart `web`,
 `api`, `tiles` and `tiles-render`: a bind mount follows the directory it was
 given, not the path.
@@ -213,13 +235,13 @@ given, not the path.
 | Path under the map data directory | Contents | Size | Needed to serve? |
 | --- | --- | --- | --- |
 | `terrain/tiles/mesh` | Terrain, quantized-mesh, levels 0-13, 721,578 files | 8.4 GB | yes |
-| `terrain/tiles/relief` | Terrain basemap, WebP, zoom 0-11, 25,749 files | 194 MB | yes |
+| `terrain/tiles/relief` | Terrain basemap, WebP, zoom 0-12, 75,925 files | 589 MB | yes |
 | `tiles` | OSM vector tiles (1.17 GB), fonts (13 MB), sprites, manifest | 1.2 GB | yes |
 | `terrain/src` | Downloaded source rasters (291 GLO-30 tiles and others) | 12 GB | no; keep it to rebuild without downloading again |
 | `terrain/work`, `terrain/.venv` | Intermediate files, Python environment | 1.2 GB | no |
 | `osm` | Regional OSM extract, tools | 3.4 GB | no |
 
-So: **about 9.8 GB to serve**, 26.4 GB with everything kept. Add:
+So: **about 10.2 GB to serve**, 26.8 GB with everything kept. Add:
 
 - the `tiles-cache` volume: drawn Streets and Dark tiles, up to
   `TILES_CACHE_MAX_SIZE` (default `20g`; least recently used tiles are dropped
@@ -241,7 +263,7 @@ and expect it to use many inodes.
 | `/terrain/v-<hash>/...` | Caddy, `terrain/tiles/mesh`. Tiles are stored gzip-compressed and sent with `Content-Encoding: gzip`, `Content-Type: application/vnd.quantized-mesh` | `public, max-age=31536000, immutable` |
 | `/tiles/relief/v-<hash>/...` | Caddy, `terrain/tiles/relief` | same |
 | `/terrain/...`, `/tiles/relief/...` without a version | the same files | `public, max-age=300` |
-| `/tiles/basemap/{version}/{style}/{z}/{x}/{y}[@2x].png` | `tiles` (cache) in front of `tiles-render` | `public, max-age=2592000, immutable` |
+| `/tiles/basemap/{version}/{style}/{z}/{x}/{y}[@2x].webp` | `tiles` (cache) in front of `tiles-render` | `public, max-age=2592000, immutable` |
 
 The API puts the version (a hash of the tileset's description file) into the
 addresses it gives the app, so a rebuilt tileset is fetched afresh while
@@ -255,10 +277,27 @@ private. If the deployment must not be visible at all without an account, put
 it behind a VPN or an authenticating proxy; a cookie check on tile requests is
 deliberately not built in.
 
-Known gap: any text is accepted as `{version}` in a basemap tile address and
-becomes part of the cache key, so someone could fill the tile cache up to its
-size limit with junk versions. The limit bounds the damage; the renderer's CPU
-is the cost. Rate limiting for `/tiles/basemap` is not configured yet.
+Basemap tiles are the one public path that costs CPU (a tile not yet in the
+cache is drawn, about 50 ms). Two things bound that
+(`infra/tiles/nginx.conf.template`; `bash infra/tiles/test.sh` proves both):
+
+- only the current version exists (see "Basemap version" above): a made-up
+  version is `404` with `Cache-Control: no-store`, is not drawn and is not
+  stored, so the cache cannot be filled with junk;
+- rate limits per client address, answered with `429` and `Retry-After: 1`:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `TILES_RATE_PER_SECOND`, `TILES_BURST` | 300, 1500 | every basemap tile request |
+| `TILES_MISS_RATE_PER_SECOND`, `TILES_MISS_BURST`, `TILES_MISS_BURST_AT_ONCE` | 40, 600, 300 | tiles that have to be drawn: bursts up to 600, the first 300 at once and the rest paced at the rate |
+
+The defaults let one browser open a tilted city view on an empty cache (about
+300 tiles) without a refusal. The client address is the one Caddy saw; if a
+CDN or load balancer is in front of Caddy, configure Caddy's `trusted_proxies`
+as described at the end of section 3, or every visitor shares one limit.
+Many people behind one address (an office) share one limit too: raise the
+values if they are refused. Terrain and relief tiles are static files and are
+not rate-limited.
 
 Satellite imagery is different: it is not on disk at all. See "Satellite
 imagery" in the README for providers, cost and caching.

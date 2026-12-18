@@ -90,7 +90,10 @@ test('switching the basemap asks for the other tiles and credits them', async ({
   const tilePath = requested.find((path) => /\/streets\/\d+\/\d+\/\d+/.test(path)) ?? '';
   const tile = await page.request.get(tilePath);
   expect(tile.status()).toBe(200);
-  expect(tile.headers()['content-type']).toBe('image/png');
+  // The picture format is the one the address names (the server offers WebP and PNG).
+  expect(tile.headers()['content-type']).toBe(
+    tilePath.endsWith('.webp') ? 'image/webp' : 'image/png',
+  );
   expect(tile.headers()['cache-control']).toContain('immutable');
   expect(tile.headers()['access-control-allow-origin']).toBeUndefined();
 
@@ -390,3 +393,201 @@ for (const language of ['en', 'ur'] as const) {
     await check('settings open');
   });
 }
+
+test('the map stops drawing when nothing moves', async ({ page }) => {
+  // Straight down over Lahore from 60 km: at this position the map used to
+  // draw about three frames a second for ever (Cesium's own check of the
+  // camera heading nudged the camera each time; see #keepCameraStillWhenRead
+  // in the engine). On a phone that is a battery drained by an idle map.
+  await openMap(page, '#v=74.3436,31.5497,60000');
+  await settle(page);
+
+  await page.keyboard.press('Shift+D');
+  const debug = page.getByTestId('map-debug');
+  await expect(debug).toBeVisible();
+  const frames: number[] = [];
+  for (let second = 0; second < 6; second += 1) {
+    await page.waitForTimeout(1000);
+    frames.push(Number(await debug.locator('[data-stat="frames/s"]').textContent()));
+  }
+  // Opening the statistics may cost a frame; after that there must be none.
+  expect(frames.slice(2)).toEqual([0, 0, 0, 0]);
+});
+
+test('with "reduce motion" the Home button jumps instead of flying, and Back returns', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // Street level over Lahore: from here Home is the largest camera move there is.
+  await openMap(page, '#v=74.3436,31.5497,3000');
+  await settle(page);
+
+  // Every scale the scale bar shows from now on. A flight passes through all
+  // the scales in between; a jump shows the first and the last only.
+  await page.evaluate(() => {
+    const seen: number[] = [];
+    (window as unknown as { __pk3dScales: number[] }).__pk3dScales = seen;
+    const read = (): void => {
+      const meters = Number(document.querySelector('[data-meters]')?.getAttribute('data-meters'));
+      if (Number.isFinite(meters) && meters > 0 && seen[seen.length - 1] !== meters) {
+        seen.push(meters);
+      }
+    };
+    read();
+    new MutationObserver(read).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+  });
+
+  await page.getByRole('button', { name: text('en', 'map.controls.home') }).click();
+  await expect.poll(() => viewOf(page.url()).height, { timeout: 60_000 }).toBeGreaterThan(1e6);
+  await settle(page);
+
+  const scales = await page.evaluate(
+    () => (window as unknown as { __pk3dScales: number[] }).__pk3dScales,
+  );
+  const first = scales[0] ?? 0;
+  const last = scales[scales.length - 1] ?? 0;
+  expect(first).toBeGreaterThan(0);
+  expect(last / first, JSON.stringify(scales)).toBeGreaterThan(100);
+  const inBetween = scales.filter((meters) => meters > first * 4 && meters < last / 4);
+  expect(inBetween, `scales seen on the way: ${JSON.stringify(scales)}`).toEqual([]);
+
+  // The arrival is one step in the history: Back is the street again.
+  await page.goBack();
+  await expect.poll(() => viewOf(page.url()).height).toBeLessThan(3_100);
+});
+
+test('a link that looks at the sky still has working controls: keys and the 2D button bring the map back', async ({
+  page,
+}) => {
+  // A valid link: 2 km above Lahore, pitched 10 degrees above the horizon.
+  await openMap(page, '#v=74.3436,31.5497,2000,0,10');
+  await settle(page);
+  // No ground at the centre of the screen: no scale bar.
+  await expect(page.locator('[data-meters]')).toHaveCount(0);
+
+  // Shift + Down tilts the camera down where it stands.
+  await page.getByRole('application').focus();
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect.poll(() => viewOf(page.url()).pitch, { timeout: 30_000 }).toBeLessThan(5);
+  // An arrow key slides the map although there is nothing to grab at the centre.
+  const before = viewOf(page.url());
+  await page.keyboard.press('ArrowRight');
+  await expect
+    .poll(() => Math.abs(viewOf(page.url()).lon - before.lon), { timeout: 30_000 })
+    .toBeGreaterThan(0.001);
+
+  // The 2D button is the obvious way out; it must not be dead.
+  await page.getByRole('button', { name: text('en', 'map.controls.flat') }).click();
+  await expect.poll(() => viewOf(page.url()).pitch, { timeout: 60_000 }).toBeLessThan(-89);
+  await expect(page.locator('[data-meters]')).toHaveCount(1);
+  // Still where it was, at the height it had.
+  const after = viewOf(page.url());
+  expect(Math.abs(after.lat - 31.5497)).toBeLessThan(0.05);
+  expect(after.height).toBeGreaterThan(1_500);
+  expect(after.height).toBeLessThan(2_500);
+});
+
+test('in full screen, messages are shown inside the map: copying the link says so', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openMap(page, '#v=74.3436,31.5497,200000');
+  const fullscreen = page.getByRole('button', {
+    name: text('en', 'map.controls.fullscreen'),
+    exact: true,
+  });
+  test.skip(!(await fullscreen.isVisible()), 'this browser offers no element full screen');
+
+  await fullscreen.click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.fullscreenElement?.getAttribute('data-testid') ?? 'not full screen',
+      ),
+    )
+    .toBe('map-surface');
+
+  await settingsButton(page).click();
+  await page.getByRole('button', { name: text('en', 'map.panel.copyLink') }).click();
+  // The browser draws only the full screen element: the message has to be in it.
+  const message = surface(page).getByText(text('en', 'map.panel.linkCopied'), { exact: true });
+  await expect(message).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+
+  await page.evaluate(() => document.exitFullscreen());
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+});
+
+test('the OpenStreetMap and OpenMapTiles credits are links to their licence pages', async ({
+  page,
+}) => {
+  await openMap(page, '#v=67.01,24.86,400000&b=streets');
+  const config = await mapConfig(page);
+  requireData(basemap(config, 'streets').available, 'needs Streets built on this stack');
+
+  const line = page.getByTestId('map-attribution-line');
+  const osm = line.getByRole('link', { name: '© OpenStreetMap contributors' });
+  await expect(osm).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
+  await expect(osm).toHaveAttribute('rel', /noopener/);
+  await expect(line.getByRole('link', { name: '© OpenMapTiles' })).toHaveAttribute(
+    'href',
+    'https://openmaptiles.org/',
+  );
+  // The terrain credit carries both statements the Copernicus licence asks for.
+  await page.getByRole('button', { name: text('en', 'map.attribution.show') }).click();
+  const credits = page.getByRole('group', { name: text('en', 'map.attribution.label') });
+  if (config.terrain.available) {
+    await expect(credits).toContainText('produced using Copernicus WorldDEM-30');
+    await expect(credits).toContainText('do not incur any liability');
+    // The world backdrop of the mesh is credited on every basemap, not only on Terrain.
+    await expect(credits).toContainText('Terrain Tiles');
+  }
+});
+
+test('basemap tiles exist only under the version the server publishes', async ({ page }) => {
+  await openMap(page, '#v=67.01,24.86,400000');
+  const config = await mapConfig(page);
+  const streets = basemap(config, 'streets');
+  requireData(streets.available, 'needs Streets built on this stack');
+
+  const manifest = (await (await page.request.get('/tiles/basemap/manifest.json')).json()) as {
+    version: string;
+    tiles: string;
+  };
+  // The fingerprint of the styles and data; the address the API hands out is built from it.
+  expect(manifest.version).toMatch(/^[0-9a-f]{12}$/);
+  expect(streets.urlTemplate).toBe(`/tiles/basemap/${manifest.version}/streets/{z}/{x}/{y}.webp`);
+  // The manifest describes the same address form.
+  expect(
+    manifest.tiles
+      .replace('{version}', manifest.version)
+      .replace('{style}', 'streets')
+      .replace('{scale}', ''),
+  ).toBe(streets.urlTemplate);
+
+  const current = await page.request.get(`/tiles/basemap/${manifest.version}/streets/1/1/0.webp`);
+  expect(current.status()).toBe(200);
+  expect(current.headers()['cache-control']).toBe('public, max-age=2592000, immutable');
+
+  // Any other version: not drawn, not stored, not cacheable. Asked twice, it is
+  // a miss both times (a stored 404 would be a way to fill the cache with junk).
+  for (const version of ['0123456789ab', 'ffffffffffff']) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const junk = await page.request.get(`/tiles/basemap/${version}/streets/1/1/0.webp`);
+      expect(junk.status()).toBe(404);
+      expect(junk.headers()['cache-control']).toBe('no-store');
+      expect(junk.headers()['x-tile-cache']).toBe('MISS');
+    }
+  }
+  // Free text, as the address allowed before, is not a version at all.
+  for (const version of ['dev', 'region261207-b76acf23', 'rand15086']) {
+    const refused = await page.request.get(`/tiles/basemap/${version}/streets/1/1/0.webp`);
+    expect(refused.status()).toBe(404);
+  }
+});

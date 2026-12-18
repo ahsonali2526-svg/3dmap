@@ -30,6 +30,11 @@ blob-report/
 *.mbtiles
 *.osm.pbf
 
+# Python bytecode and tool caches (the pipelines and their tests)
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
 # logs
 *.log
 npm-debug.log*

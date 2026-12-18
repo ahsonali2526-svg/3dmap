@@ -12,7 +12,7 @@ Noto fonts, SVG icons ──► Martin ──► glyph ranges, sprite sheet
                                                    ▼
         tileserver-gl (MapLibre Native) + infra/tiles/styles/{streets,dark}.json
                                                    ▼
-        nginx cache ──► /tiles/basemap/{version}/{style}/{z}/{x}/{y}[@2x].png
+        nginx cache ──► /tiles/basemap/{version}/{style}/{z}/{x}/{y}[@2x].webp
 ```
 
 ## Reproduce
@@ -115,22 +115,36 @@ Planetiler (`PLANETILER_XMX`).
   config in `infra/tiles/config.json`. Not published.
 - `tiles`: nginx 1.30 with a disk cache (`infra/tiles/nginx.conf.template`),
   on `127.0.0.1:8090` (`TILES_HOST_PORT`). Cache size limit `TILES_CACHE_MAX_SIZE`
-  (default 20 GB), entries unused for 180 days are dropped.
+  (default 20 GB), entries unused for 180 days are dropped. Unprivileged
+  (user 101, read-only, no capabilities); rate limits per client address
+  (`TILES_RATE_PER_SECOND`, `TILES_MISS_RATE_PER_SECOND` and their bursts, see
+  docs/DEPLOYMENT.md section 6).
+- `tiles-cache-owner`: one-shot, gives the cache volume to user 101.
+
+`bash infra/tiles/test.sh` starts this pair on the committed test data (its own
+Compose project, port 18090) and checks the version rule, the restart after a
+style edit, the rate limit and the container's privileges.
 
 ### Contract for the web app
 
 ```
 GET /tiles/basemap/manifest.json
-GET /tiles/basemap/{version}/{style}/{z}/{x}/{y}.png        256 px
-GET /tiles/basemap/{version}/{style}/{z}/{x}/{y}@2x.png     512 px, same area (for devicePixelRatio > 1)
+GET /tiles/basemap/{version}/{style}/{z}/{x}/{y}.webp       256 px (the web app asks for WebP; .png also works)
+GET /tiles/basemap/{version}/{style}/{z}/{x}/{y}@2x.webp    512 px, same area (for devicePixelRatio > 1)
 GET /healthz
 ```
 
 - `style`: `streets` or `dark`. `z`: 0 to 18. XYZ scheme, Web Mercator, 256 px
-  grid. `.webp` works in place of `.png`. Anything else is 404.
-- `version` comes from the manifest (`region261207-<hash of styles+config+sprites>`).
-  It is part of the cache key only, so a new build or a style change gets fresh
-  tiles and responses can be `immutable` for 30 days.
+  grid. `.png` works in place of `.webp` (about three times the bytes). Anything else is 404.
+- `version` comes from the manifest: 12 hex digits, the fingerprint of the
+  styles, `config.json`, sprites, fonts and vector tiles
+  (`infra/tiles/fingerprint.mjs`). The renderer answers only for the
+  fingerprint of the files it has loaded and restarts itself when they change,
+  so a new build or a style change gets fresh tiles, responses can be
+  `immutable` for 30 days, and any other version is `404` (`no-store`, not
+  drawn, not stored). After editing a style run `06-manifest.sh` again: the
+  manifest must name the new fingerprint.
+- `429` with `Retry-After: 1` when a client address exceeds the rate limits.
 - Tiles are served for the whole world at every zoom. Only
   `manifest.detail.bbox` has OSM detail (to street level). Outside it the
   picture stops gaining detail at zoom 8 (`manifest.world.maxzoom`) and shows

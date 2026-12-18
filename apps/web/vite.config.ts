@@ -66,11 +66,20 @@ export default defineConfig(({ mode }) => {
               // the project root unless told otherwise; `rename.stripBase` drops
               // the leading "node_modules/cesium/Build/Cesium" segments so the
               // result is dist/cesiumStatic/{Workers,ThirdParty,Assets}/...
-              targets: CESIUM_RUNTIME_DIRS.map((dir) => ({
-                src: `${CESIUM_BUILD}/${dir}/**/*`,
-                dest: CESIUM_BASE_URL.slice(1),
-                rename: { stripBase: CESIUM_STRIP },
-              })),
+              targets: [
+                ...CESIUM_RUNTIME_DIRS.map((dir) => ({
+                  src: `${CESIUM_BUILD}/${dir}/**/*`,
+                  dest: CESIUM_BASE_URL.slice(1),
+                  rename: { stripBase: CESIUM_STRIP },
+                })),
+                // Apache 2.0 and the notices of the third-party code and assets
+                // inside those folders travel with them (SOURCES.md).
+                {
+                  src: 'node_modules/cesium/LICENSE.md',
+                  dest: CESIUM_BASE_URL.slice(1),
+                  rename: { stripBase: 2 },
+                },
+              ],
             }),
             VitePWA({
               registerType: 'prompt',

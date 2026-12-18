@@ -126,7 +126,16 @@ describe('apiEnvSchema', () => {
 
 describe('providerEnvSchema', () => {
   it('accepts an empty environment: every provider key is optional', () => {
-    expect(parseEnv(providerEnvSchema, {})).toEqual({});
+    // The one value that is not a key: the acceptance of unmet provider terms, off unless said.
+    expect(parseEnv(providerEnvSchema, {})).toEqual({ SATELLITE_ALLOW_UNVERIFIED: false });
+  });
+
+  it('SATELLITE_ALLOW_UNVERIFIED is true only when it says so', () => {
+    const read = (value: string) =>
+      parseEnv(providerEnvSchema, { SATELLITE_ALLOW_UNVERIFIED: value }).SATELLITE_ALLOW_UNVERIFIED;
+    expect(['true', 'TRUE', ' 1 ', 'yes', 'on'].map(read)).toEqual([true, true, true, true, true]);
+    expect(['', 'false', '0', 'no', 'off'].map(read)).toEqual([false, false, false, false, false]);
+    expect(() => read('maybe')).toThrow();
   });
 });
 

@@ -99,6 +99,9 @@ function NavControls() {
       </ControlButton>
       {fullscreen.supported && (
         <ControlButton
+          // A phone held sideways is too short for five buttons above the
+          // credits line: this is the one that can go.
+          className="[@media(max-height:420px)]:hidden"
           aria-label={
             fullscreen.active ? t('map.controls.exitFullscreen') : t('map.controls.fullscreen')
           }
