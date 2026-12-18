@@ -13,6 +13,13 @@ License 1.0 and are made available under that licence
 (https://opendatacommons.org/licenses/odbl/1-0/), © OpenStreetMap contributors.
 The method that produced them is `pipeline/osm` in this repository.
 
+`places/` holds the 440 most important places (rank 1) of the real gazetteer,
+unchanged, cut by `node e2e/fixtures/build-places.mjs` from `data/places`
+(built by `pipeline/places/build.sh`), so search and place labels have real
+data to work on. It is from OpenStreetMap too: ODbL 1.0, © OpenStreetMap
+contributors. There are no boundary files here, so the end-to-end tests see the
+boundary layer as not built.
+
 Before use, `node e2e/scripts/prepare-mapdata.mjs` copies this directory to
 `e2e/.mapdata/` and adds empty glyph ranges for the fonts (the renderer fails
 on a missing range file; committing 1,500 empty files would be noise).

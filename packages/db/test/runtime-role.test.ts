@@ -124,7 +124,14 @@ describe.skipIf(!hasTestDatabase)('the application role (live database)', () => 
     // that creates it (there are no default privileges, see 0003): a table
     // missing its GRANT fails here. One that must be append-only gets its own
     // entry, like audit_log.
-    const expected: Record<string, string[]> = { audit_log: ['SELECT', 'INSERT'] };
+    // The geodata tables (0004) are written by the loader as the owner; the
+    // application only reads them.
+    const expected: Record<string, string[]> = {
+      audit_log: ['SELECT', 'INSERT'],
+      geodata_loads: ['SELECT'],
+      places: ['SELECT'],
+      admin_units: ['SELECT'],
+    };
     for (const row of grants.rows) {
       expect(row.privileges, row.table_name).toEqual(expected[row.table_name] ?? rowAccess);
     }

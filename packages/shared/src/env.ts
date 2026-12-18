@@ -270,6 +270,12 @@ export const migrateEnvSchema = z
      * set-ups; the apps refuse to start that way in production).
      */
     DATABASE_MIGRATION_URL: optionalUrlWithProtocol(['postgres', 'postgresql']),
+    /**
+     * The map data directory. When set, the migrate command also loads the
+     * gazetteer and boundary files the pipelines wrote there
+     * (`places/`, `boundaries/`) into the database, when they changed.
+     */
+    GEODATA_DIR: optionalString(),
   })
   .superRefine(rejectPlaceholderSecrets);
 export type MigrateEnv = z.infer<typeof migrateEnvSchema>;

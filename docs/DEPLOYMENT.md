@@ -191,6 +191,8 @@ repository root:
 ```sh
 bash pipeline/terrain/run_all.sh    # terrain mesh + the Terrain basemap
 bash pipeline/osm/build.sh          # Streets and Dark
+bash pipeline/places/build.sh       # search and place names (needs the OSM build)
+bash pipeline/boundaries/build.sh   # administrative boundaries (provisional)
 ```
 
 Both can be interrupted and run again; finished steps are skipped. Each writes
@@ -230,6 +232,18 @@ If the map data directory itself is deleted and re-created, restart `web`,
 `api`, `tiles` and `tiles-render`: a bind mount follows the directory it was
 given, not the path.
 
+**Search, place names and boundaries** are different: they live in the
+database. The `migrate` job (run by every `up`) looks in `<dir>/places` and
+`<dir>/boundaries`, checks each file against the sha256 in its manifest, and
+loads a dataset only when its files changed; a file that fails the check, or
+a record that fails validation, is refused and the old data stays. So after
+building them, run `docker compose -f compose.prod.yaml up -d` (or
+`run --rm migrate`). Until they are loaded, search says it has no data and the
+layers panel shows the command to build them. The boundary build checks its
+downloads against pinned checksums; where this server cannot reach GitHub's
+file storage, put the four files in `<dir>/boundaries/src/` by hand
+(`pipeline/boundaries/README.md`).
+
 ### Disk (measured on the build of 2026-12-15)
 
 | Path under the map data directory | Contents | Size | Needed to serve? |
@@ -240,6 +254,7 @@ given, not the path.
 | `terrain/src` | Downloaded source rasters (291 GLO-30 tiles and others) | 12 GB | no; keep it to rebuild without downloading again |
 | `terrain/work`, `terrain/.venv` | Intermediate files, Python environment | 1.2 GB | no |
 | `osm` | Regional OSM extract, tools | 3.4 GB | no |
+| `places` | Gazetteer, 173,742 places (build of 2026-12-18) | 4.3 MB | only until loaded into the database |
 
 So: **about 10.2 GB to serve**, 26.8 GB with everything kept. Add:
 

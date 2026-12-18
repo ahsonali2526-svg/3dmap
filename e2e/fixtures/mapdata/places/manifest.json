@@ -1,0 +1,23 @@
+{
+  "dataset": "osm-places",
+  "title": "OpenStreetMap places and named features (TEST FIXTURE: rank 1 only)",
+  "version": "e15c846751ba",
+  "sha256": "e15c846751baf7f8b77fdb14dd08983b24f472107ed7efa2d88cdfaf47dcebd1",
+  "file": "places.ndjson.gz",
+  "records": 440,
+  "kinds": {
+    "city": 431,
+    "peak": 8,
+    "town": 1
+  },
+  "source": "region-261207.osm.pbf",
+  "bbox": [
+    59,
+    22,
+    80,
+    39
+  ],
+  "licence": "ODbL 1.0",
+  "attribution": "© OpenStreetMap contributors",
+  "built": "2026-12-18T05:27:53Z"
+}

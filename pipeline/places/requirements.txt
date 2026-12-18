@@ -1,0 +1,4 @@
+# pyosmium reads the OSM extract (nodes, ways, areas); shapely gives area label points.
+osmium>=4.4
+shapely>=2.0
+pytest>=8

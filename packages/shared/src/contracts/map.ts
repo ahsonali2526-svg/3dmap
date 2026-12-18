@@ -172,6 +172,39 @@ export const basemapConfigSchema = z
 
 export type BasemapConfig = z.infer<typeof basemapConfigSchema>;
 
+/**
+ * Data layers this deployment can draw over the basemap. Like basemaps,
+ * every layer the product has is listed, built or not, so the layers panel
+ * can say "not built" instead of hiding it.
+ */
+export const MAP_LAYER_IDS = ['places', 'boundaries'] as const;
+
+export type MapLayerId = (typeof MAP_LAYER_IDS)[number];
+
+export const mapLayerConfigSchema = z.object({
+  id: z.enum(MAP_LAYER_IDS),
+  available: z.boolean(),
+  /** Set when `available` is false. */
+  reason: z.enum(['not_built']).optional(),
+  /** The command that builds the data, for an operator reading the panel. */
+  buildCommand: z.string().optional(),
+  /** The dataset that is loaded; the UI shows its title on the map. */
+  dataset: z
+    .object({
+      id: z.string(),
+      title: z.string(),
+      /** `provisional` until the operator names the official boundary dataset. */
+      status: z.enum(['provisional', 'official', 'reference']),
+      version: z.string(),
+      records: z.number().int().nonnegative(),
+      loadedAt: z.iso.datetime(),
+    })
+    .nullable(),
+  attribution: z.string().optional(),
+});
+
+export type MapLayerConfig = z.infer<typeof mapLayerConfigSchema>;
+
 export const mapConfigResponseSchema = z.object({
   terrain: terrainConfigSchema,
   /** One entry per basemap the product has, available or not; ids are unique. */
@@ -185,6 +218,8 @@ export const mapConfigResponseSchema = z.object({
     /** The "home" view. */
     pakistan: boundsSchema,
   }),
+  /** One entry per data layer the product has (servers before Phase 2 send none). */
+  layers: z.array(mapLayerConfigSchema).max(MAP_LAYER_IDS.length).default([]),
 });
 
 export type MapConfigResponse = z.infer<typeof mapConfigResponseSchema>;

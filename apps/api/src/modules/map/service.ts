@@ -2,11 +2,15 @@ import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
+import type { GeodataLoad } from '@pk3d/db';
 import {
   attributionLinkSchema,
+  MAP_LAYER_IDS,
   type BasemapConfig,
   type Bounds,
   type MapConfigResponse,
+  type MapLayerConfig,
+  type MapLayerId,
   type TerrainConfig,
 } from '@pk3d/shared/contracts/map';
 import type { SatelliteService } from '../../providers/satellite/service';
@@ -23,6 +27,12 @@ export const BUILD_COMMANDS = {
   terrain: 'bash pipeline/terrain/run_all.sh',
   osm: 'bash pipeline/osm/build.sh',
 } as const;
+
+/** Layer data is built by a pipeline and loaded into the database by the migrate job. */
+export const LAYER_BUILD_COMMANDS: Record<MapLayerId, string> = {
+  places: 'bash pipeline/places/build.sh',
+  boundaries: 'bash pipeline/boundaries/build.sh',
+};
 
 /** Where things are, relative to the data directory (see docs/DEPLOYMENT.md). */
 const MESH_DIR = 'terrain/tiles/mesh';
@@ -91,8 +101,10 @@ export interface MapConfigServiceOptions {
   ttlMs?: number;
   fetch?: FetchLike;
   now?: () => number;
+  /** What geodata is loaded in the database (search gazetteer, boundaries). Default: none. */
+  geodata?: () => Promise<GeodataLoad[]>;
   /** Told why something is reported as not built (once per refresh). */
-  onProblem?: (what: 'terrain' | 'relief' | 'basemap', detail: string) => void;
+  onProblem?: (what: 'terrain' | 'relief' | 'basemap' | 'layers', detail: string) => void;
 }
 
 export interface MapConfigService {
@@ -339,16 +351,53 @@ export function createMapConfigService(options: MapConfigServiceOptions): MapCon
     };
   }
 
+  async function layers(): Promise<MapLayerConfig[]> {
+    let loads: GeodataLoad[] = [];
+    try {
+      loads = (await options.geodata?.()) ?? [];
+    } catch (error) {
+      // The map still works without layers; the panel says they are not built.
+      options.onProblem?.('layers', describe(error));
+    }
+    return MAP_LAYER_IDS.map((id): MapLayerConfig => {
+      const load = loads.find((entry) => entry.kind === id);
+      if (load === undefined) {
+        return {
+          id,
+          available: false,
+          reason: 'not_built',
+          buildCommand: LAYER_BUILD_COMMANDS[id],
+          dataset: null,
+        };
+      }
+      return {
+        id,
+        available: true,
+        dataset: {
+          id: load.dataset,
+          title: load.title,
+          status: load.status,
+          version: load.version,
+          records: load.records,
+          loadedAt: load.loadedAt,
+        },
+        ...(load.attribution === null ? {} : { attribution: load.attribution }),
+      };
+    });
+  }
+
   async function compute(): Promise<MapConfigResponse> {
-    const [terrainConfig, reliefConfig, osmConfigs] = await Promise.all([
+    const [terrainConfig, reliefConfig, osmConfigs, layerConfigs] = await Promise.all([
       terrain(),
       relief(),
       osm(),
+      layers(),
     ]);
     return {
       terrain: terrainConfig,
       basemaps: [reliefConfig, satelliteBasemap(), ...osmConfigs],
       bounds: { pakistan: PAKISTAN_VIEW },
+      layers: layerConfigs,
     };
   }
 

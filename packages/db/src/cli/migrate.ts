@@ -9,12 +9,16 @@
  * so the apps can sign in with exactly the URL they are given. Running it
  * again after changing that password rotates it.
  *
+ * With GEODATA_DIR set it then loads the gazetteer and boundary files found
+ * there (src/geodata.ts); a dataset whose files did not change is skipped.
+ *
  * With no DATABASE_MIGRATION_URL the migrations run as DATABASE_URL and the
  * application role is left alone (single-role development set-ups only).
  * Exits non-zero on failure.
  */
 import { migrateEnvSchema, parseEnv } from '@pk3d/shared/env';
 import { APP_DATABASE_ROLE, provisionAppRole } from '../app-role';
+import { loadGeodata } from '../geodata';
 import { runMigrations } from '../migrate';
 
 async function main(): Promise<void> {
@@ -42,6 +46,16 @@ async function main(): Promise<void> {
       ? `Database is up to date (${result.total} migrations).`
       : `Applied ${result.applied} migration(s); ${result.total} in total.`,
   );
+
+  if (env.GEODATA_DIR !== undefined) {
+    for (const result of await loadGeodata({ url: ownerUrl, dir: env.GEODATA_DIR })) {
+      console.log(
+        result.status === 'absent'
+          ? `Geodata: no ${result.dataset} files in ${env.GEODATA_DIR}.`
+          : `Geodata: ${result.dataset} ${result.status} (${result.records} records).`,
+      );
+    }
+  }
 
   if (env.DATABASE_MIGRATION_URL === undefined) {
     console.warn(

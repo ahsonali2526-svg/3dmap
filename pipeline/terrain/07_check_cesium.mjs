@@ -82,7 +82,7 @@ try {
       polling: 500,
     });
     await page.waitForTimeout(1000);
-    await page.screenshot({ path: path.join(out, `${name}.png`) });
+    await page.screenshot({ path: path.join(out, `${name}.png`), timeout: 180_000 });
     const errors = await page.evaluate(() => window.__check.errors.splice(0));
     result.views.push({ name, loadMs: Date.now() - t0, errors });
     if (errors.length) result.failures.push(`${name}: ${errors.join('; ')}`);

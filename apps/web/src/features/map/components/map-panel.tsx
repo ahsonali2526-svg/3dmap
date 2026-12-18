@@ -11,6 +11,7 @@ import { useMapStore } from '../map-store';
 import { EXAGGERATION_MAX, EXAGGERATION_MIN, EXAGGERATION_STEP } from '../url-state';
 import { BasemapSwitcher } from './basemap-switcher';
 import { ControlButton } from './control-button';
+import { LayersControl } from './layers-control';
 
 function ExaggerationControl({ disabled }: { disabled: boolean }) {
   const { t } = useTranslation();
@@ -218,6 +219,7 @@ function MapPanel({ activeBasemap }: MapPanelProps) {
               requestedId={requestedBasemap}
               onSelect={setBasemap}
             />
+            <LayersControl />
             <ExaggerationControl disabled={!config.terrain.available} />
             <CoordinateFormatControl />
             <section aria-label={t('map.panel.share')}>

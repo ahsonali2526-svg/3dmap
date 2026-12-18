@@ -14,7 +14,7 @@ import Fastify, {
   type FastifyInstance,
 } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
-import { sessions, type DatabaseHandle } from '@pk3d/db';
+import { listGeodataLoads, sessions, type DatabaseHandle } from '@pk3d/db';
 import { createAuth } from './auth/auth';
 import { createSessionResolver } from './auth/session';
 import type { AppConfig } from './config/env';
@@ -27,6 +27,7 @@ import { authRoutes } from './modules/auth/routes';
 import { healthRoutes } from './modules/health/routes';
 import { imageryRoutes } from './modules/imagery/routes';
 import { mapRoutes } from './modules/map/routes';
+import { searchRoutes } from './modules/search/routes';
 import { createMapConfigService } from './modules/map/service';
 import { providerRoutes } from './modules/providers/routes';
 import { userRoutes } from './modules/users/routes';
@@ -260,6 +261,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     dataDir: config.mapDataDir,
     tilesUrl: config.tilesUrl,
     satellite,
+    geodata: () => listGeodataLoads(database.pool),
     ...(options.mapConfigTtlMs === undefined ? {} : { ttlMs: options.mapConfigTtlMs }),
     // Logged when it changes, not on every refresh.
     onProblem: (what, detail) => {
@@ -286,6 +288,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await app.register(healthRoutes, { context });
   await app.register(providerRoutes, { context });
   await app.register(mapRoutes, { context });
+  await app.register(searchRoutes, { context });
   await app.register(imageryRoutes, { context });
   await app.register(authRoutes, { context });
   await app.register(userRoutes, { context });

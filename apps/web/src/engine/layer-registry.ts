@@ -33,7 +33,8 @@ export interface LayerDefinition<Context> {
   id: string;
   /** i18n key of the title. */
   titleKey: string;
-  badge: SourceBadge;
+  /** Left out for reference data that is none of these (for example place names). */
+  badge?: SourceBadge;
   /** Credit text, added to the attribution control while the layer is on. */
   attribution?: string;
   /** ISO 8601 date of the data, when known. */

@@ -1,4 +1,6 @@
 import {
+  BillboardCollection,
+  BoundingSphere,
   Camera,
   Cartesian2,
   Cartesian3,
@@ -10,6 +12,8 @@ import {
   DynamicAtmosphereLightingType,
   EllipsoidTerrainProvider,
   HeadingPitchRange,
+  HeightReference,
+  HorizontalOrigin,
   ImageryLayer,
   Math as CesiumMath,
   Matrix4,
@@ -19,11 +23,13 @@ import {
   sampleTerrainMostDetailed,
   Transforms,
   UrlTemplateImageryProvider,
+  VerticalOrigin,
   WebMercatorTilingScheme,
   type Scene,
 } from 'cesium';
 import './engine.css';
 import { LayerHost } from './layer-registry';
+import { drawText, type TextStyle } from './text-image';
 import { layerRegistry, type CesiumLayerContext } from './layers';
 import {
   declaredTilePixels,
@@ -44,6 +50,7 @@ import {
   type FlyToTarget,
   type GroundPosition,
   type MapEngine,
+  type MapMarker,
   type MapEngineOptions,
   type QualityTier,
   type TerrainSource,
@@ -125,6 +132,18 @@ function messageOf(error: unknown): string {
   return String(error);
 }
 
+/** Pitch of a flight to a point: looking down at it at an angle, so relief reads. */
+const DEFAULT_POINT_PITCH = -50;
+
+/** A plain map pin (drawn here, so no asset request and no licence to track). */
+const MARKER_IMAGE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="40" viewBox="0 0 28 40">' +
+    '<path d="M14 1C7 1 1.5 6.4 1.5 13.3 1.5 23 14 39 14 39s12.5-16 12.5-25.7C26.5 6.4 21 1 14 1z" fill="#e5484d" stroke="#fff" stroke-width="2"/>' +
+    '<circle cx="14" cy="13.5" r="4.5" fill="#fff"/></svg>',
+)}`;
+
+const MARKER_TEXT: TextStyle = { size: 15, weight: 600, fill: '#ffffff', halo: '#0b1220' };
+
 function rectangleOf(bounds: BoundsTuple): Rectangle {
   return Rectangle.fromDegrees(bounds[0], bounds[1], bounds[2], bounds[3]);
 }
@@ -141,6 +160,7 @@ class CesiumMapEngine implements MapEngine {
   readonly #canvas: HTMLCanvasElement;
   readonly #light: DirectionalLight;
   readonly #layerHost: LayerHost<CesiumLayerContext>;
+  readonly #markerPins: BillboardCollection;
   readonly #governor: QualityGovernor;
   readonly #mercator = new WebMercatorTilingScheme();
   readonly #cleanups: (() => void)[] = [];
@@ -264,11 +284,30 @@ class CesiumMapEngine implements MapEngine {
         requestRender: () => {
           this.#requestRender();
         },
+        reportStatus: (layerId, status, message) => {
+          if (this.#destroyed) return;
+          this.#emit({
+            kind: 'layer_status',
+            layerId,
+            status,
+            ...(message === undefined ? {} : { message }),
+          });
+        },
       },
       (id, error) => {
         console.error(`Layer "${id}" failed to mount`, error);
+        this.#emit({
+          kind: 'layer_status',
+          layerId: id,
+          status: 'error',
+          message: messageOf(error),
+        });
       },
     );
+
+    // The search pin, above every layer. Drawn over the terrain so a ridge
+    // between the camera and the place never hides it.
+    this.#markerPins = scene.primitives.add(new BillboardCollection({ scene }));
 
     this.#applyQuality();
     this.#listen();
@@ -430,6 +469,8 @@ class CesiumMapEngine implements MapEngine {
       };
       if (target.kind === 'bounds') {
         this.#camera.flyTo({ destination: rectangleOf(target.bounds), ...callbacks });
+      } else if (target.kind === 'point') {
+        this.#flyToPoint(target, callbacks);
       } else {
         const { view } = target;
         this.#camera.flyTo({
@@ -444,6 +485,41 @@ class CesiumMapEngine implements MapEngine {
       }
       this.#requestRender();
     });
+  }
+
+  setMarker(marker: MapMarker | null): void {
+    if (this.#destroyed) return;
+    this.#markerPins.removeAll();
+    if (marker !== null && Number.isFinite(marker.lon) && Number.isFinite(marker.lat)) {
+      const position = Cartesian3.fromDegrees(marker.lon, marker.lat);
+      this.#markerPins.add({
+        position,
+        image: MARKER_IMAGE,
+        width: 28,
+        height: 40,
+        verticalOrigin: VerticalOrigin.BOTTOM,
+        heightReference: HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      });
+      const label =
+        marker.label === undefined || marker.label === ''
+          ? null
+          : drawText(marker.label, MARKER_TEXT);
+      if (label !== null) {
+        this.#markerPins.add({
+          position,
+          image: label.canvas,
+          width: label.width,
+          height: label.height,
+          horizontalOrigin: HorizontalOrigin.CENTER,
+          verticalOrigin: VerticalOrigin.BOTTOM,
+          pixelOffset: new Cartesian2(0, -40),
+          heightReference: HeightReference.CLAMP_TO_GROUND,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        });
+      }
+    }
+    this.#requestRender();
   }
 
   zoomBy(factor: number): void {
@@ -1019,6 +1095,27 @@ class CesiumMapEngine implements MapEngine {
         : Math.atan2(direction.x, direction.y);
     const range = Cartesian3.distance(camera.positionWC, target);
     return range > 0 ? { target, heading, pitch, range } : null;
+  }
+
+  #flyToPoint(
+    target: Extract<FlyToTarget, { kind: 'point' }>,
+    callbacks: { duration: number; complete: () => void; cancel: () => void },
+  ): void {
+    const cartographic = Cartographic.fromDegrees(target.lon, target.lat);
+    // The drawn surface is scaled by the exaggeration; aim at what is drawn.
+    const drawn =
+      target.height === undefined
+        ? (this.#scene.globe.getHeight(cartographic) ?? 0)
+        : target.height * this.#scene.verticalExaggeration;
+    const centre = Cartesian3.fromDegrees(target.lon, target.lat, drawn);
+    this.#camera.flyToBoundingSphere(new BoundingSphere(centre, 0), {
+      ...callbacks,
+      offset: new HeadingPitchRange(
+        this.#camera.heading,
+        toRadians(clamp(target.pitch ?? DEFAULT_POINT_PITCH, -90, -10)),
+        Math.max(target.range, MINIMUM_ZOOM_DISTANCE * 4),
+      ),
+    });
   }
 
   #reducedMotion(): boolean {

@@ -150,6 +150,16 @@ services:
       PK3D_TEST_STACK: ${PK3D_TEST_STACK:-false}
       DATABASE_MIGRATION_URL: *owner-database-url
       DATABASE_URL: *app-database-url
+      # Search and boundary data the pipelines wrote (places/, boundaries/),
+      # loaded into the database when the files changed.
+      GEODATA_DIR: /mapdata
+    volumes:
+      - type: bind
+        source: *map-data-dir
+        target: /mapdata
+        read_only: true
+        bind:
+          create_host_path: true
     depends_on:
       postgres:
         condition: service_healthy

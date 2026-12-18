@@ -115,6 +115,44 @@
       "linkCopyFailed": "لنک کاپی نہیں ہو سکا",
       "linkCopyFailedBody": "براؤزر کی ایڈریس بار سے پتہ کاپی کر لیں۔"
     },
+    "search": {
+      "label": "مقامات تلاش کریں",
+      "placeholder": "مقام تلاش کریں یا محلِ وقوع لکھیں",
+      "clear": "تلاش صاف کریں",
+      "resultsLabel": "ملنے والے مقامات",
+      "searching": "تلاش ہو رہی ہے…",
+      "noResults": "کوئی مقام نہیں ملا۔ دوسرا ہجّا آزمائیں، یا محلِ وقوع لکھیں جیسے 33.68, 73.05",
+      "notBuilt": "اس سرور پر مقامات کی تلاش ابھی تیار نہیں ہوئی۔ اسے اس کمانڈ سے بنائیں: bash pipeline/places/build.sh",
+      "error": "تلاش نہیں ہو سکی۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",
+      "goToPosition": "اس محلِ وقوع پر جائیں",
+      "population": "آبادی {{value}}",
+      "elevation": "{{value}} میٹر",
+      "provisional": "عارضی حد بندی: {{dataset}}",
+      "credit": "مقامات کے نام © OpenStreetMap کے معاونین",
+      "kinds": {
+        "city": "شہر",
+        "town": "قصبہ",
+        "suburb": "مضافاتی علاقہ",
+        "village": "گاؤں",
+        "quarter": "محلہ",
+        "hamlet": "بستی",
+        "neighbourhood": "محلہ",
+        "locality": "علاقہ",
+        "peak": "چوٹی",
+        "pass": "درّہ",
+        "glacier": "گلیشیئر",
+        "lake": "جھیل",
+        "airport": "ہوائی اڈا",
+        "station": "ریلوے اسٹیشن",
+        "river": "دریا",
+        "park": "نیشنل پارک",
+        "country": "ملک",
+        "province": "صوبہ یا علاقہ",
+        "district": "ضلع",
+        "tehsil": "تحصیل",
+        "union": "یونین کونسل"
+      }
+    },
     "basemaps": {
       "terrain": "زمینی ابھار",
       "satellite": "سیٹلائٹ",
@@ -182,6 +220,45 @@
     "debug": {
       "title": "رینڈر کے اعداد و شمار",
       "hint": "Shift+D سے یہ چھپ جاتا ہے"
+    },
+    "layers": {
+      "title": "تہیں",
+      "dataset": "ڈیٹا: {{title}} ({{records}} ریکارڈ)",
+      "notBuilt": "یہ ابھی اس سرور پر تیار نہیں کیا گیا۔",
+      "notBuiltWith": "یہ ابھی اس سرور پر تیار نہیں کیا گیا۔ منتظم اسے اس کمانڈ سے تیار کر سکتا ہے: {{command}}",
+      "failed": "ڈیٹا لوڈ نہیں ہو سکا۔ نقشہ ہلانے پر دوبارہ کوشش ہوگی۔",
+      "failedTitle": "{{layer}} لوڈ نہیں ہو سکیں",
+      "failedBody": "جب بھی آپ نقشہ ہلائیں گے، دوبارہ کوشش ہوگی۔",
+      "opacity": "شفافیت",
+      "opacityOf": "{{layer}} کی شفافیت",
+      "percent": "{{value}}٪",
+      "legend": "{{layer}} کی کلید",
+      "badges": {
+        "live": "براہ راست",
+        "simulated": "فرضی",
+        "captured": "ریکارڈ شدہ",
+        "generated": "تیار کردہ",
+        "provisional": "عارضی"
+      },
+      "places": {
+        "title": "مقامات کے نام",
+        "legend": {
+          "cities": "شہر",
+          "towns": "قصبے اور گاؤں",
+          "water": "جھیلیں، دریا، گلیشیئر",
+          "mountains": "چوٹیاں، درے، پارک"
+        }
+      },
+      "boundaries": {
+        "title": "انتظامی حدود",
+        "legend": {
+          "country": "ملک",
+          "provinces": "صوبے",
+          "districts": "اضلاع",
+          "tehsils": "تحصیلیں"
+        }
+      },
+      "provisionalCredit": "{{title}} (عارضی حدود)"
     }
   },
   "users": {

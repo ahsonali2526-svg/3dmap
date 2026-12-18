@@ -1,11 +1,19 @@
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { apiErrorSchema } from '@pk3d/shared';
 import { mapConfigResponseSchema } from '@pk3d/shared/contracts/map';
+import {
+  boundariesResponseSchema,
+  placeLabelsResponseSchema,
+  searchResponseSchema,
+} from '@pk3d/shared/contracts/search';
+import { loadBoundaries, loadPlaces } from '@pk3d/db';
 import { ADMIN, createTestApp, get, hasServices, signIn, type TestApp } from './support/harness';
 
 /**
@@ -438,3 +446,273 @@ describe.skipIf(!hasServices)(
     });
   },
 );
+
+/**
+ * Search and place labels inside the real app (in this file so it can reuse
+ * Valkey database 9 after the first block has finished with it). The gazetteer is a tiny file
+ * written here and loaded with the same loader the migrate job uses.
+ */
+const RECORDS = [
+  {
+    id: 'n1',
+    kind: 'city',
+    name: 'لاہور',
+    name_en: 'Lahore',
+    name_ur: 'لاہور',
+    lon: 74.3436,
+    lat: 31.5497,
+    bbox: null,
+    population: 13004135,
+    ele: null,
+    rank: 1,
+  },
+  {
+    id: 'n2',
+    kind: 'peak',
+    name: 'K2',
+    name_en: null,
+    name_ur: null,
+    lon: 76.5133,
+    lat: 35.8825,
+    bbox: null,
+    population: null,
+    ele: 8611,
+    rank: 1,
+  },
+  {
+    id: 'w3',
+    kind: 'lake',
+    name: 'Saiful Muluk',
+    name_en: null,
+    name_ur: null,
+    lon: 73.69,
+    lat: 34.877,
+    bbox: [73.68, 34.87, 73.7, 34.88],
+    population: null,
+    ele: null,
+    rank: 4,
+  },
+  // A kind this build does not serve is left out, not passed to the client.
+  {
+    id: 'n4',
+    kind: 'spaceport',
+    name: 'Lahore Spaceport',
+    name_en: null,
+    name_ur: null,
+    lon: 74.3,
+    lat: 31.5,
+    bbox: null,
+    population: null,
+    ele: null,
+    rank: 2,
+  },
+];
+
+/** One provisional province, as pipeline/boundaries writes it. */
+async function writeProvince(dir: string): Promise<void> {
+  const body = JSON.stringify({
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: { id: 'P1', name: 'Punjab' },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [70, 30],
+              [71, 30],
+              [71, 31],
+              [70, 31],
+              [70, 30],
+            ],
+          ],
+        },
+      },
+    ],
+  });
+  await mkdir(join(dir, 'boundaries'), { recursive: true });
+  await writeFile(join(dir, 'boundaries', 'adm1.geojson'), body);
+  await writeFile(
+    join(dir, 'boundaries', 'manifest.json'),
+    JSON.stringify({
+      dataset: 'geoboundaries-gbopen-pak',
+      title: 'geoBoundaries gbOpen Pakistan',
+      version: '8ce2700 (2023-12-12)',
+      status: 'provisional',
+      attribution: 'Boundaries: geoBoundaries gbOpen (Runfola et al. 2020), provisional.',
+      levels: [
+        {
+          level: 1,
+          file: 'adm1.geojson',
+          sha256: createHash('sha256').update(body).digest('hex'),
+          units: 1,
+        },
+      ],
+    }),
+  );
+}
+
+async function writeGazetteer(dir: string): Promise<void> {
+  const body = gzipSync(RECORDS.map((record) => JSON.stringify(record)).join('\n') + '\n');
+  const digest = createHash('sha256').update(body).digest('hex');
+  await mkdir(join(dir, 'places'), { recursive: true });
+  await writeFile(join(dir, 'places', 'places.ndjson.gz'), body);
+  await writeFile(
+    join(dir, 'places', 'manifest.json'),
+    JSON.stringify({
+      dataset: 'osm-places',
+      title: 'OpenStreetMap places',
+      version: digest.slice(0, 12),
+      sha256: digest,
+      file: 'places.ndjson.gz',
+      records: RECORDS.length,
+      licence: 'ODbL 1.0',
+      attribution: '© OpenStreetMap contributors',
+    }),
+  );
+}
+
+describe.skipIf(!hasServices)('place search and labels', () => {
+  let t: TestApp;
+  let cookie: string;
+  let dir: string;
+
+  beforeAll(async () => {
+    t = await createTestApp({ valkeyDb: 9, mapConfigTtlMs: 0 });
+    cookie = await signIn(t.app, ADMIN);
+    dir = await mkdtemp(join(tmpdir(), 'pk3d-places-'));
+    await writeGazetteer(dir);
+    await writeProvince(dir);
+  });
+  afterAll(async () => {
+    await t.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('needs a session', async () => {
+    const response = await get(t.app, '/api/search?q=lahore');
+    expect(response.statusCode).toBe(401);
+    expect((await get(t.app, '/api/places/labels?bbox=70,30,75,35')).statusCode).toBe(401);
+  });
+
+  it('says search is not built when nothing is loaded, rather than "no results"', async () => {
+    const response = await get(t.app, '/api/search?q=lahore', cookie);
+    expect(response.statusCode).toBe(200);
+    expect(searchResponseSchema.parse(response.json())).toEqual({ available: false, results: [] });
+    const labels = await get(t.app, '/api/places/labels?bbox=70,30,75,35', cookie);
+    expect(placeLabelsResponseSchema.parse(labels.json()).available).toBe(false);
+  });
+
+  it('rejects an empty query and a bad bbox', async () => {
+    expect((await get(t.app, '/api/search?q=%20', cookie)).statusCode).toBe(422);
+    expect((await get(t.app, '/api/search?q=a&limit=500', cookie)).statusCode).toBe(422);
+    const bad = await get(t.app, '/api/places/labels?bbox=75,30,70,35', cookie);
+    expect(bad.statusCode).toBe(422);
+    expect(apiErrorSchema.parse(bad.json()).code).toBeDefined();
+  });
+
+  it('lists the place layer as not built in the map settings', async () => {
+    const config = mapConfigResponseSchema.parse(
+      (await get(t.app, '/api/map/config', cookie)).json(),
+    );
+    expect(config.layers.map((layer) => [layer.id, layer.available, layer.buildCommand])).toEqual([
+      ['places', false, 'bash pipeline/places/build.sh'],
+      ['boundaries', false, 'bash pipeline/boundaries/build.sh'],
+    ]);
+  });
+
+  describe('with the gazetteer loaded', () => {
+    beforeAll(async () => {
+      const result = await t.asOwner((client) => loadPlaces(client, dir));
+      expect(result.status).toBe('loaded');
+    });
+
+    it('has no boundaries until a boundary dataset is loaded', async () => {
+      const response = await get(t.app, '/api/boundaries?level=1', cookie);
+      expect(response.statusCode).toBe(200);
+      expect(boundariesResponseSchema.parse(response.json())).toMatchObject({
+        available: false,
+        dataset: null,
+        units: [],
+      });
+      expect((await get(t.app, '/api/boundaries?level=9', cookie)).statusCode).toBe(422);
+      expect((await get(t.app, '/api/boundaries?level=1')).statusCode).toBe(401);
+    });
+
+    it('finds a city by its English name, with its dataset', async () => {
+      const response = await get(t.app, '/api/search?q=lahore', cookie);
+      const body = searchResponseSchema.parse(response.json());
+      expect(body.available).toBe(true);
+      expect(body.results.map((result) => result.id)).toEqual(['osm-places:n1']);
+      expect(body.results[0]).toMatchObject({
+        kind: 'city',
+        name: 'لاہور',
+        nameEn: 'Lahore',
+        bounds: null,
+        population: 13004135,
+        datasetTitle: 'OpenStreetMap places',
+        datasetStatus: 'reference',
+      });
+    });
+
+    it('finds the same city in Urdu and gives a lake its extent', async () => {
+      const urdu = searchResponseSchema.parse(
+        (await get(t.app, `/api/search?q=${encodeURIComponent('لاہور')}`, cookie)).json(),
+      );
+      expect(urdu.results[0]?.id).toBe('osm-places:n1');
+      const lake = searchResponseSchema.parse(
+        (await get(t.app, '/api/search?q=saiful', cookie)).json(),
+      );
+      expect(lake.results[0]?.bounds).toEqual([73.68, 34.87, 73.7, 34.88]);
+    });
+
+    it('labels a view with the OpenStreetMap credit', async () => {
+      const response = await get(t.app, '/api/places/labels?bbox=70,30,80,36&maxRank=2', cookie);
+      expect(response.statusCode).toBe(200);
+      const body = placeLabelsResponseSchema.parse(response.json());
+      expect(body.labels.map((label) => label.id)).toEqual(['n1', 'n2']);
+      expect(body.attribution).toBe('© OpenStreetMap contributors');
+      expect(body.truncated).toBe(false);
+    });
+
+    it('lists the place layer as available, with its dataset, in the map settings', async () => {
+      const config = mapConfigResponseSchema.parse(
+        (await get(t.app, '/api/map/config', cookie)).json(),
+      );
+      const places = config.layers.find((layer) => layer.id === 'places');
+      expect(places).toMatchObject({
+        available: true,
+        dataset: { id: 'osm-places', title: 'OpenStreetMap places', status: 'reference' },
+        attribution: '© OpenStreetMap contributors',
+      });
+      expect(config.layers.find((layer) => layer.id === 'boundaries')?.available).toBe(false);
+    });
+
+    it('serves province outlines named and marked provisional once boundaries are loaded', async () => {
+      const result = await t.asOwner((client) => loadBoundaries(client, dir));
+      expect(result.status).toBe('loaded');
+      const body = boundariesResponseSchema.parse(
+        (await get(t.app, '/api/boundaries?level=1&bbox=69,29,72,32', cookie)).json(),
+      );
+      expect(body.available).toBe(true);
+      expect(body.dataset).toMatchObject({
+        title: 'geoBoundaries gbOpen Pakistan',
+        status: 'provisional',
+      });
+      expect(body.units.map((unit) => unit.name)).toEqual(['Punjab']);
+      expect(body.units[0]?.lines[0]?.length).toBe(5);
+      const outside = boundariesResponseSchema.parse(
+        (await get(t.app, '/api/boundaries?level=1&bbox=75,35,76,36', cookie)).json(),
+      );
+      expect(outside.units).toEqual([]);
+      const config = mapConfigResponseSchema.parse(
+        (await get(t.app, '/api/map/config', cookie)).json(),
+      );
+      expect(config.layers.find((layer) => layer.id === 'boundaries')).toMatchObject({
+        available: true,
+        dataset: { status: 'provisional', title: 'geoBoundaries gbOpen Pakistan' },
+      });
+    });
+  });
+});

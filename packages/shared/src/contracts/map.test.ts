@@ -34,6 +34,28 @@ const valid: MapConfigResponse = {
     },
   ],
   bounds: { pakistan: [60.87, 23.63, 77.84, 37.1] },
+  layers: [
+    {
+      id: 'places',
+      available: true,
+      dataset: {
+        id: 'osm-places',
+        title: 'OpenStreetMap places',
+        status: 'reference',
+        version: 'abc123',
+        records: 3,
+        loadedAt: '2026-12-18T05:00:00.000Z',
+      },
+      attribution: '© OpenStreetMap contributors',
+    },
+    {
+      id: 'boundaries',
+      available: false,
+      reason: 'not_built',
+      buildCommand: 'bash pipeline/boundaries/build.sh',
+      dataset: null,
+    },
+  ],
 };
 
 function withBasemap(patch: Record<string, unknown>): unknown {
@@ -43,6 +65,16 @@ function withBasemap(patch: Record<string, unknown>): unknown {
 describe('mapConfigResponseSchema', () => {
   it('accepts a full config', () => {
     expect(mapConfigResponseSchema.parse(valid)).toEqual(valid);
+  });
+
+  it('defaults layers to an empty list for servers that send none', () => {
+    const { layers: _layers, ...older } = valid;
+    expect(mapConfigResponseSchema.parse(older).layers).toEqual([]);
+  });
+
+  it('rejects an unknown layer id', () => {
+    const layers = [{ id: 'traffic', available: false, dataset: null }];
+    expect(mapConfigResponseSchema.safeParse({ ...valid, layers }).success).toBe(false);
   });
 
   it('accepts a terrain block without the optional geoid URL', () => {

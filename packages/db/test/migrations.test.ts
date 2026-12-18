@@ -27,11 +27,11 @@ describe.skipIf(!hasTestDatabase)('migrations (live database)', () => {
 
   it('apply from an empty database, then report nothing to do', async () => {
     const first = await runMigrations({ url: scratch.url });
-    expect(first.applied).toBe(4);
-    expect(first.total).toBe(4);
+    expect(first.applied).toBe(5);
+    expect(first.total).toBe(5);
 
     const second = await runMigrations({ url: scratch.url });
-    expect(second).toEqual({ applied: 0, total: 4 });
+    expect(second).toEqual({ applied: 0, total: 5 });
   });
 
   it('are safe to run concurrently', async () => {
@@ -40,7 +40,7 @@ describe.skipIf(!hasTestDatabase)('migrations (live database)', () => {
       runMigrations({ url: scratch.url }),
       runMigrations({ url: scratch.url }),
     ]);
-    for (const result of results) expect(result).toEqual({ applied: 0, total: 4 });
+    for (const result of results) expect(result).toEqual({ applied: 0, total: 5 });
   });
 
   it('enable PostGIS', async () => {
@@ -59,7 +59,7 @@ describe.skipIf(!hasTestDatabase)('migrations (live database)', () => {
     expect(distance.rows[0]?.km).toBeLessThan(1180);
   });
 
-  it('create the auth tables and audit_log', async () => {
+  it('create the auth tables, audit_log and the geodata tables', async () => {
     const tables = await scratch.db.execute<{ table_name: string }>(sql`
       select table_name from information_schema.tables
       where table_schema = 'public' and table_type = 'BASE TABLE'
@@ -67,7 +67,10 @@ describe.skipIf(!hasTestDatabase)('migrations (live database)', () => {
       order by table_name`);
     expect(tables.rows.map((row) => row.table_name)).toEqual([
       'accounts',
+      'admin_units',
       'audit_log',
+      'geodata_loads',
+      'places',
       'sessions',
       'users',
       'verifications',

@@ -74,6 +74,28 @@ export function mockMapConfig(patch: Partial<MapConfigResponse> = {}): MapConfig
         tileSize: 256,
       },
     ],
+    layers: [
+      {
+        id: 'places',
+        available: true,
+        dataset: {
+          id: 'osm-places',
+          title: 'OpenStreetMap places',
+          status: 'reference',
+          version: 'test',
+          records: 3,
+          loadedAt: '2026-12-18T05:00:00.000Z',
+        },
+        attribution: '© OpenStreetMap contributors',
+      },
+      {
+        id: 'boundaries',
+        available: false,
+        reason: 'not_built',
+        buildCommand: 'bash pipeline/boundaries/build.sh',
+        dataset: null,
+      },
+    ],
     bounds: { pakistan: [60.87, 23.63, 77.84, 37.1] },
     ...patch,
   };
@@ -127,6 +149,7 @@ export function createFakeEngine(options: MapEngineOptions) {
       view = next;
     }),
     flyTo: vi.fn<MapEngine['flyTo']>(() => Promise.resolve(true)),
+    setMarker: vi.fn<MapEngine['setMarker']>(),
     zoomBy: vi.fn<MapEngine['zoomBy']>(),
     rotateTo: vi.fn<MapEngine['rotateTo']>(),
     tiltTo: vi.fn<MapEngine['tiltTo']>(),

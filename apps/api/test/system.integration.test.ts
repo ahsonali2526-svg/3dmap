@@ -193,12 +193,15 @@ describe.skipIf(!hasServices)('system routes and cross-cutting behaviour', () =>
         '/api/auth/sign-in/email',
         '/api/auth/sign-out',
         '/api/auth/sign-up/email',
+        '/api/boundaries',
         '/api/health',
         '/api/imagery/satellite/{z}/{x}/{y}',
         '/api/map/config',
         '/api/me',
+        '/api/places/labels',
         '/api/providers/status',
         '/api/ready',
+        '/api/search',
       ].sort(),
     );
     expect(spec.paths['/api/admin/users']).toHaveProperty('post.requestBody');

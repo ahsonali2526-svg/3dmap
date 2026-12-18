@@ -115,6 +115,44 @@
       "linkCopyFailed": "The link could not be copied",
       "linkCopyFailedBody": "Copy the address from the browser's address bar instead."
     },
+    "search": {
+      "label": "Search places",
+      "placeholder": "Search places or type a position",
+      "clear": "Clear search",
+      "resultsLabel": "Places found",
+      "searching": "Searching…",
+      "noResults": "No places match. Try another spelling, or type a position such as 33.68, 73.05.",
+      "notBuilt": "Place search is not built on this server yet. Build it with: bash pipeline/places/build.sh",
+      "error": "Search failed. Try again in a moment.",
+      "goToPosition": "Go to this position",
+      "population": "population {{value}}",
+      "elevation": "{{value}} m",
+      "provisional": "Provisional boundary: {{dataset}}",
+      "credit": "Place names © OpenStreetMap contributors",
+      "kinds": {
+        "city": "City",
+        "town": "Town",
+        "suburb": "Suburb",
+        "village": "Village",
+        "quarter": "Quarter",
+        "hamlet": "Hamlet",
+        "neighbourhood": "Neighbourhood",
+        "locality": "Locality",
+        "peak": "Peak",
+        "pass": "Mountain pass",
+        "glacier": "Glacier",
+        "lake": "Lake",
+        "airport": "Airport",
+        "station": "Railway station",
+        "river": "River",
+        "park": "National park",
+        "country": "Country",
+        "province": "Province or territory",
+        "district": "District",
+        "tehsil": "Tehsil",
+        "union": "Union council"
+      }
+    },
     "basemaps": {
       "terrain": "Terrain",
       "satellite": "Satellite",
@@ -182,6 +220,45 @@
     "debug": {
       "title": "Render statistics",
       "hint": "Shift+D hides this"
+    },
+    "layers": {
+      "title": "Layers",
+      "dataset": "Data: {{title}} ({{records}} records)",
+      "notBuilt": "Not built on this server yet.",
+      "notBuiltWith": "Not built on this server yet. An administrator can build it with: {{command}}",
+      "failed": "The data could not be loaded. The map will try again when you move it.",
+      "failedTitle": "{{layer}} could not be loaded",
+      "failedBody": "The map tries again each time you move it.",
+      "opacity": "Opacity",
+      "opacityOf": "Opacity of {{layer}}",
+      "percent": "{{value}}%",
+      "legend": "Key for {{layer}}",
+      "badges": {
+        "live": "Live",
+        "simulated": "Simulated",
+        "captured": "Captured",
+        "generated": "Generated",
+        "provisional": "Provisional"
+      },
+      "places": {
+        "title": "Place names",
+        "legend": {
+          "cities": "Cities",
+          "towns": "Towns and villages",
+          "water": "Lakes, rivers, glaciers",
+          "mountains": "Peaks, passes, parks"
+        }
+      },
+      "boundaries": {
+        "title": "Administrative boundaries",
+        "legend": {
+          "country": "Country",
+          "provinces": "Provinces",
+          "districts": "Districts",
+          "tehsils": "Tehsils"
+        }
+      },
+      "provisionalCredit": "{{title}} (provisional boundaries)"
     }
   },
   "users": {

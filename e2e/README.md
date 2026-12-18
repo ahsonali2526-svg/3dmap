@@ -5,7 +5,10 @@ desktop window (`chromium`) and a 360 px wide phone (`phone`).
 
 They run against the **built production stack** (the same images and Caddy
 configuration that are deployed), started as a throwaway Compose project named
-`pk3d-e2e` with test-only settings from [`stack.env`](stack.env).
+`pk3d-e2e` with test-only settings from [`stack.env`](stack.env). Its
+secrets are published, so they all contain `e2e-only`, and the stack sets
+`PK3D_TEST_STACK=true` to let them through: anywhere else, a production
+program refuses to start with such a secret.
 
 The map needs WebGL. Headless Chromium draws it in software (the flags are in
 `playwright.config.ts`), which is slow, so the map tests wait for states, never

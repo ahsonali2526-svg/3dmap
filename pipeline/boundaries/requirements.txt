@@ -1,0 +1,3 @@
+# shapely repairs and writes the polygons.
+shapely>=2.0
+pytest>=8

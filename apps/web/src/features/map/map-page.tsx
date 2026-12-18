@@ -19,6 +19,7 @@ import {
   readDeviceHints,
   type CameraView,
   type EngineEvent,
+  type FlyToTarget,
   type QualityTier,
 } from '@/engine';
 import { Attribution } from './components/attribution';
@@ -28,6 +29,7 @@ import { MapPanel } from './components/map-panel';
 import { NavControls } from './components/nav-controls';
 import { PositionReadout } from './components/position-readout';
 import { ScaleBar } from './components/scale-bar';
+import { SearchBox } from './search/search-box';
 import {
   attributionCredits,
   MAP_CONFIG_QUERY_KEY,
@@ -50,6 +52,26 @@ const KEY_TILT = 10;
  * and only a fresh config has the new ones.
  */
 const CONFIG_REFRESH_AFTER_ERROR_MS = 30_000;
+
+/**
+ * The credit for a layer that is on: the loaded dataset's own credit and
+ * name from the server when it has one, so the map always says which data
+ * it shows; otherwise the layer module's credit.
+ */
+function layerCredit(
+  id: string,
+  configs: MapConfigResponse['layers'],
+  provisional: (title: string) => string,
+): string | undefined {
+  const config = configs.find((layer) => layer.id === id);
+  if (config?.dataset?.status === 'provisional') {
+    // Boundaries: the dataset's name is always on the map, marked provisional.
+    return [provisional(config.dataset.title), config.attribution]
+      .filter((part) => part !== undefined && part !== '')
+      .join(' · ');
+  }
+  return config?.attribution ?? layerRegistry.get(id)?.attribution;
+}
 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -121,6 +143,7 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
   const exaggeration = useMapStore((state) => state.exaggeration);
   const layers = useMapStore((state) => state.layers);
   const debug = useMapStore((state) => state.debug);
+  const layerErrors = useMapStore((state) => state.layerErrors);
 
   const [terrainFailed, setTerrainFailed] = useState(false);
   const [failedBasemap, setFailedBasemap] = useState<string | null>(null);
@@ -178,6 +201,12 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
           console.error('The map stopped drawing:', event.message);
           setStopped('render_error');
           break;
+        case 'layer_status':
+          if (event.status === 'error') {
+            console.warn(`Layer "${event.layerId}" could not load its data:`, event.message);
+          }
+          useMapStore.getState().setLayerStatus(event.layerId, event.status, event.message);
+          break;
       }
     });
   }, [engine, refreshConfig]);
@@ -224,6 +253,11 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
         sync.beginDiscreteMove();
         // Finished or interrupted: either way this move's claim on a history entry ends here.
         void engine.flyTo({ kind: 'bounds', bounds: home }).finally(sync.endDiscreteMove);
+      },
+      flyTo: (target: FlyToTarget) => {
+        if (engine === null) return Promise.resolve(false);
+        sync.beginDiscreteMove();
+        return engine.flyTo(target).finally(sync.endDiscreteMove);
       },
       currentLink: () => {
         const link = new URL(window.location.href);
@@ -285,6 +319,18 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
         body: t('map.notices.basemapErrorBody'),
       });
     }
+    for (const [layerId, reason] of Object.entries(layerErrors)) {
+      const definition = layerRegistry.get(layerId);
+      if (definition === undefined || reason === 'not_built') continue;
+      list.push({
+        id: `layer-error-${layerId}`,
+        tone: 'warning',
+        title: t('map.layers.failedTitle', {
+          layer: t(definition.titleKey as 'map.layers.places.title'),
+        }),
+        body: t('map.layers.failedBody'),
+      });
+    }
     if (qualityLowered) {
       list.push({
         id: 'quality-lowered',
@@ -302,6 +348,7 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
     activeBasemap,
     resolved.unavailableRequest,
     failedBasemap,
+    layerErrors,
     qualityLowered,
     dismissed,
   ]);
@@ -315,7 +362,11 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
         terrain.available && !terrainFailed
           ? { attribution: terrain.attribution, links: terrain.attributionLinks }
           : null,
-        ...layers.map((layer) => ({ attribution: layerRegistry.get(layer.id)?.attribution })),
+        ...layers.map((layer) => ({
+          attribution: layerCredit(layer.id, config.layers, (title) =>
+            t('map.layers.provisionalCredit', { title }),
+          ),
+        })),
       ]),
     [
       activeBasemap,
@@ -324,6 +375,8 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
       terrain.attributionLinks,
       terrainFailed,
       layers,
+      config.layers,
+      t,
     ],
   );
 
@@ -410,7 +463,8 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
                 <MapPanel activeBasemap={activeBasemap?.id ?? null} />
                 {debug && <DebugOverlay engine={engine} />}
               </div>
-              <div className="min-w-0 grow">
+              <div className="flex min-w-0 grow flex-col items-center gap-2">
+                <SearchBox />
                 <MapNotices
                   notices={notices}
                   onDismiss={(id) => {

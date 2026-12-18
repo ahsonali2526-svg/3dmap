@@ -1,0 +1,54 @@
+{
+  "dataset": "geoboundaries-gbopen-pak",
+  "title": "geoBoundaries gbOpen Pakistan",
+  "status": "provisional",
+  "release": {
+    "repository": "https://github.com/wmgeolab/geoBoundaries",
+    "commit": "8ce2700661a28ee944350e2b329bbabb58d2ff83",
+    "build_date": "2023-12-12"
+  },
+  "citation": "Runfola, D. et al. (2020) geoBoundaries: A global database of political administrative boundaries. PLoS ONE 15(4): e0231866.",
+  "attribution": "Boundaries: geoBoundaries gbOpen (Runfola et al. 2020), provisional. Country and tehsil outlines ODbL 1.0 (© OpenStreetMap contributors; Pathways Data); provinces and districts public domain.",
+  "levels": [
+    {
+      "level": 0,
+      "kind": "country",
+      "file": "geoBoundaries-PAK-ADM0.geojson",
+      "sha256": "0caf6e9e0153e3fe482b9c6ed0aa745bdea9b282423bb9b2ca6ce905e09439d8",
+      "size": 2676167,
+      "units": 1,
+      "source": "OpenStreetMap, Wambacher",
+      "licence": "ODbL 1.0"
+    },
+    {
+      "level": 1,
+      "kind": "province",
+      "file": "geoBoundaries-PAK-ADM1.geojson",
+      "sha256": "34c973399b464f8b43a6cfbc9255ff6d19d911477f1549d0ff0f1dcaaf63c37b",
+      "size": 185943,
+      "units": 7,
+      "source": "geoBoundaries, Wikipedia",
+      "licence": "Public Domain"
+    },
+    {
+      "level": 2,
+      "kind": "district",
+      "file": "geoBoundaries-PAK-ADM2.geojson",
+      "sha256": "108eeaa75a6de678f022e0b6d8fd8ab4c93e4b4d1a9c6a28995afe7c0731182c",
+      "size": 1082661,
+      "units": 126,
+      "source": "geoBoundaries, Wikipedia",
+      "licence": "Public Domain"
+    },
+    {
+      "level": 3,
+      "kind": "tehsil",
+      "file": "geoBoundaries-PAK-ADM3.geojson",
+      "sha256": "cc18531b0b955d11bfe5875f6cf680a57c86bfde7d96be1ebba716906a529388",
+      "size": 9172490,
+      "units": 554,
+      "source": "Pathways Data Pvt. Ltd. (Pakistan Bureau of Statistics census)",
+      "licence": "ODbL 1.0"
+    }
+  ]
+}

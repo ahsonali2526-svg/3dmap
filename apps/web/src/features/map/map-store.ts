@@ -25,6 +25,8 @@ interface MapState {
   // --- transient interface state ---
   panelOpen: boolean;
   debug: boolean;
+  /** Layers whose data failed to load, with the reason (cleared when it loads again). */
+  layerErrors: Record<string, string>;
 
   setBasemap: (basemap: BasemapId) => void;
   setExaggeration: (exaggeration: number) => void;
@@ -35,6 +37,10 @@ interface MapState {
   setCoordinateFormat: (format: CoordinateFormat) => void;
   setPanelOpen: (open: boolean) => void;
   setDebug: (debug: boolean) => void;
+  setLayerStatus: (id: string, status: 'ok' | 'error', message?: string) => void;
+  /** Switch a layer on (added on top, fully opaque) or off. */
+  toggleLayer: (id: string, on: boolean) => void;
+  setLayerOpacity: (id: string, opacity: number) => void;
 }
 
 export const MAP_STORE_DEFAULTS = {
@@ -45,6 +51,7 @@ export const MAP_STORE_DEFAULTS = {
   coordinateFormat: 'dd' as CoordinateFormat,
   panelOpen: false,
   debug: false,
+  layerErrors: {} as Record<string, string>,
 } satisfies Partial<MapState>;
 
 /** Map state shared by the map's components. Only `coordinateFormat` is saved (storage key "pk3d-map"). */
@@ -75,6 +82,32 @@ export const useMapStore = create<MapState>()(
       },
       setDebug: (debug) => {
         set({ debug });
+      },
+      setLayerStatus: (id, status, message) => {
+        set((state) => {
+          if (status === 'ok') {
+            if (!(id in state.layerErrors)) return state;
+            const { [id]: _cleared, ...rest } = state.layerErrors;
+            return { layerErrors: rest };
+          }
+          return { layerErrors: { ...state.layerErrors, [id]: message ?? 'error' } };
+        });
+      },
+      toggleLayer: (id, on) => {
+        set((state) => {
+          const present = state.layers.some((layer) => layer.id === id);
+          if (on && !present) return { layers: [...state.layers, { id, opacity: 1 }] };
+          if (!on && present) {
+            const { [id]: _cleared, ...rest } = state.layerErrors;
+            return { layers: state.layers.filter((layer) => layer.id !== id), layerErrors: rest };
+          }
+          return state;
+        });
+      },
+      setLayerOpacity: (id, opacity) => {
+        set((state) => ({
+          layers: state.layers.map((layer) => (layer.id === id ? { ...layer, opacity } : layer)),
+        }));
       },
     }),
     {

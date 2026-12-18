@@ -1,10 +1,12 @@
 import type { MapConfigResponse } from '@pk3d/shared/contracts/map';
 import { createContext, use, useMemo, useSyncExternalStore } from 'react';
-import type { MapEngine, ViewChange } from '@/engine';
+import type { FlyToTarget, MapEngine, ViewChange } from '@/engine';
 
 export interface MapActions {
   /** Fly to the home view (all of Pakistan), as one step in the browser history. */
   goHome: () => void;
+  /** Fly somewhere (a search result, a typed position) as one step in the browser history. */
+  flyTo: (target: FlyToTarget) => Promise<boolean>;
   /** The full address of the current view, after writing it to the address bar. */
   currentLink: () => string;
 }

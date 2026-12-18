@@ -12,3 +12,23 @@ export {
   roleProblems,
   type RoleFacts,
 } from './app-role';
+export { loadGeodata, loadPlaces, loadBoundaries, type LoadResult } from './geodata';
+export {
+  searchGeodata,
+  placeLabels,
+  geodataAvailable,
+  listGeodataLoads,
+  boundaryOutlines,
+  outlineLines,
+  BOUNDARY_TOLERANCE,
+  type BoundaryOutlines,
+  escapeLike,
+  normaliseQuery,
+  ADMIN_LEVEL_KINDS,
+  type Queryable,
+  type SearchRow,
+  type SearchOptions,
+  type PlaceLabelRow,
+  type PlaceLabelsResult,
+  type GeodataLoad,
+} from './search';

@@ -28,7 +28,8 @@
     "@pk3d/shared": "workspace:*",
     "drizzle-orm": "catalog:",
     "pg": "catalog:",
-    "tsx": "catalog:"
+    "tsx": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@pk3d/config": "workspace:*",

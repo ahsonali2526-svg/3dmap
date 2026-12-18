@@ -78,7 +78,29 @@ export interface BasemapSource {
 }
 
 export type FlyToTarget =
-  { kind: 'bounds'; bounds: BoundsTuple } | { kind: 'view'; view: CameraView };
+  | { kind: 'bounds'; bounds: BoundsTuple }
+  | { kind: 'view'; view: CameraView }
+  /**
+   * Look at a point from `range` metres away, keeping the current heading.
+   * `height` is the ground height there when known (a peak's elevation);
+   * otherwise the engine uses the terrain it has drawn.
+   */
+  | {
+      kind: 'point';
+      lon: number;
+      lat: number;
+      range: number;
+      height?: number | undefined;
+      pitch?: number | undefined;
+    };
+
+/** A pin on the map, for a search result or a typed coordinate. */
+export interface MapMarker {
+  lon: number;
+  lat: number;
+  /** Shown next to the pin. */
+  label?: string | undefined;
+}
 
 export interface FlyToOptions {
   /** Seconds. 0 jumps. Default 1.2. Always a jump for people who asked their system to reduce motion. */
@@ -125,7 +147,9 @@ export type EngineEvent =
   /** The browser took the WebGL context away (GPU reset, too many contexts, tab in background on a phone). */
   | { kind: 'context_lost' }
   /** Drawing a frame threw; the render loop has stopped. */
-  | { kind: 'render_error'; message: string };
+  | { kind: 'render_error'; message: string }
+  /** A data layer could not load its data (`error`), or loaded it again after a failure (`ok`). */
+  | { kind: 'layer_status'; layerId: string; status: 'ok' | 'error'; message?: string };
 
 export type MapEngineErrorCode = 'webgl_unavailable' | 'engine_failed';
 
@@ -177,6 +201,8 @@ export interface MapEngine {
   setView(view: CameraView): void;
   /** Resolves `true` when the flight finished, `false` when it was interrupted. */
   flyTo(target: FlyToTarget, options?: FlyToOptions): Promise<boolean>;
+  /** Put the one pin on the map, or take it away with `null`. */
+  setMarker(marker: MapMarker | null): void;
 
   /** Multiply the distance to the point at the screen centre: 0.5 zooms in, 2 zooms out. Animated. */
   zoomBy(factor: number): void;

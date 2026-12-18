@@ -18,7 +18,7 @@ through search extracts, not a direct read of the vendor page.
 │ CesiumJS 1.148 engine        │          │ worker  (BullMQ: feeds, history, builds)  │
 │  ├ terrain (quantized-mesh)  │          │ postgres 18 + PostGIS 3.7 (+SFCGAL)       │
 │  ├ imagery (raster via API)  │          │ valkey 9 (cache, queue, pub/sub)          │
-│  ├ 3D Tiles (generated,      │          │ photon (search)   valhalla (routing)      │
+│  ├ 3D Tiles (generated,      │          │ search: PostGIS   valhalla (routing)      │
 │  │  captured, landmarks)     │          │ nodeodm (photogrammetry, on demand)       │
 │  └ primitives (columns,      │          │ object storage (uploads, captures)        │
 │     heat map, paths, wind)   │          │ glitchtip or Sentry (errors)              │
@@ -53,6 +53,8 @@ environment variables. Each provider has a server module that reports
 | ctb-quantized-mesh for terrain | **Our own builder** (pydelatin + scipy, `pipeline/terrain`) | Control over the datum step, vertex normals and resumable tiling |
 | OSM extract from Geofabrik | Cut from the **OSM Foundation planet file on AWS** | `download.geofabrik.de` was not reachable from the build machine; the Geofabrik path exists but is untested |
 | Map tiles behind the session | **Public** (no session) for open-data tiles; `/api` stays private | Open data, 720,000 static files, CDN-cacheable; no CORS headers. Satellite imagery, which uses a paid key, does require a session (DEPLOYMENT section 6) |
+| Photon (or Nominatim) for search | **PostGIS gazetteer with `pg_trgm`** in the existing database, built from our own OSM extract (`pipeline/places`) | Photon's prebuilt dumps were not reachable from the build machine, and a second Java service for about 200,000 names is not needed: one SQL query ranks exact, prefix, contains and typo matches, in English and Urdu, near the camera first |
+| geoBoundaries / OCHA boundaries, provisional | **geoBoundaries gbOpen PAK** pinned to a commit with per-file sha256 (`pipeline/boundaries/sources.json`), marked provisional on the map | The release files are Git LFS objects that this build machine cannot download; the pipeline accepts the same files from a folder and refuses any other bytes. OCHA HDX was not reachable either |
 
 ## 3. Repository layout
 
