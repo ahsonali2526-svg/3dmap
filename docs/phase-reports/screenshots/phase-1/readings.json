@@ -362,8 +362,8 @@
     "canvas": "2160x1266 @1.50",
     "notices": ""
   },
-  "c20-attribution-line-terrain": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. World backdrop: Terrain Tiles (Mapzen/Tilezen: ETOPO1, GMTED2010, SRTM courtesy of NOAA and the U.S. Geological Survey); made with Natural Earth.",
-  "c20-attribution-full-terrain": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. World backdrop: Terrain Tiles (Mapzen/Tilezen: ETOPO1, GMTED2010, SRTM courtesy of NOAA and the U.S. Geological Survey); made with Natural Earth.\nDrawn with CesiumJS (Apache 2.0)\nHide credits",
+  "c20-attribution-line-terrain": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30. World backdrop: Terrain Tiles (Mapzen/Tilezen: ETOPO1, GMTED2010, SRTM courtesy of NOAA and the U.S. Geological Survey); made with Natural Earth.",
+  "c20-attribution-full-terrain": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30. World backdrop: Terrain Tiles (Mapzen/Tilezen: ETOPO1, GMTED2010, SRTM courtesy of NOAA and the U.S. Geological Survey); made with Natural Earth.\nDrawn with CesiumJS (Apache 2.0)\nSoftware licences\nHide credits",
   "c20-attribution-terrain": {
     "link": "#v=71.5,30.2,900000&b=terrain",
     "centre": "30.19706° N, 71.50000° E",
@@ -372,8 +372,8 @@
     "canvas": "2160x1266 @1.50",
     "notices": ""
   },
-  "c20-attribution-line-streets": "© OpenMapTiles © OpenStreetMap contributors. Coastline, borders and lakes below zoom 8: Made with Natural Earth · produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
-  "c20-attribution-full-streets": "© OpenMapTiles © OpenStreetMap contributors. Coastline, borders and lakes below zoom 8: Made with Natural Earth\nproduced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved\nDrawn with CesiumJS (Apache 2.0)\nHide credits",
+  "c20-attribution-line-streets": "© OpenMapTiles © OpenStreetMap contributors. Coastline, borders and lakes below zoom 8: Made with Natural Earth · produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30. World backdrop: Terrain Tiles (Mapzen/Tilezen: ETOPO1, GMTED2010, SRTM courtesy of NOAA and the U.S. Geological Survey); made with Natural Earth.",
+  "c20-attribution-full-streets": "© OpenMapTiles © OpenStreetMap contributors. Coastline, borders and lakes below zoom 8: Made with Natural Earth\nproduced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30. World backdrop: Terrain Tiles (Mapzen/Tilezen: ETOPO1, GMTED2010, SRTM courtesy of NOAA and the U.S. Geological Survey); made with Natural Earth.\nDrawn with CesiumJS (Apache 2.0)\nSoftware licences\nHide credits",
   "c20-attribution-streets": {
     "link": "#v=71.5,30.2,900000&b=streets",
     "centre": "30.19706° N, 71.50000° E",
@@ -411,8 +411,8 @@
         "Skip to main content [-1,-1,0,0]"
       ],
       "smallerThan40px": [
-        "30.28087° N, 69.20000° E. Show 181x20",
-        "Show all credits 386x24"
+        "30.28087° N, 69.20000° E. Show 176x20",
+        "Show all credits 24x24"
       ]
     },
     "homeNotices": "",
@@ -422,13 +422,15 @@
       "scrollsSideways": false,
       "outside": [
         "Skip to main content [-1,-1,0,0]",
-        " [109,893,110,894]",
-        " [303,893,304,894]",
-        "Copy link to this view [16,936,396,980]"
+        " [29,820,49,840]",
+        "Terrain exaggeration [16,936,44,964]",
+        " [109,1111,110,1112]",
+        " [303,1111,304,1112]",
+        "Copy link to this view [16,1154,396,1198]"
       ],
       "smallerThan40px": [
-        "30.28087° N, 69.20000° E. Show 181x20",
-        "Show all credits 386x24"
+        "30.28087° N, 69.20000° E. Show 176x20",
+        "Show all credits 24x24"
       ]
     },
     "karakoramLayout": {
@@ -439,8 +441,8 @@
         "Skip to main content [-1,-1,0,0]"
       ],
       "smallerThan40px": [
-        "35.74821° N, 76.51427° E. Show 181x20",
-        "Show all credits 386x24"
+        "35.74821° N, 76.51427° E. Show 176x20",
+        "Show all credits 24x24"
       ]
     },
     "drag": {
@@ -480,13 +482,17 @@
       "scrollsSideways": false,
       "outside": [
         "اصل مواد پر جائیں [412,-1,413,0]",
-        " [303,905,304,906]",
-        " [109,905,110,906]",
-        "اس منظر کا لنک کاپی کریں [16,947,396,991]"
+        " [363,830,383,850]",
+        "زمین کے ابھار میں مبالغہ [368,947,396,975]",
+        " [303,1128,304,1129]",
+        " [109,1128,110,1129]",
+        "اس منظر کا لنک کاپی کریں [16,1170,396,1214]",
+        "Natural Earth [554,811,619,825]",
+        "Natural Earth [3018,811,3083,825]"
       ],
       "smallerThan40px": [
-        "31.54970° N, 74.34360° E. درجے 181x20",
-        "تمام حوالے دکھائیں 386x24"
+        "31.54970° N, 74.34360° E. درجے 176x20",
+        "تمام حوالے دکھائیں 24x24"
       ]
     },
     "landscapeLayout": {
@@ -497,8 +503,8 @@
         "Skip to main content [-1,-1,0,0]"
       ],
       "smallerThan40px": [
-        "35.14258° N, 74.60895° E. Show 181x20",
-        "Show all credits 487x24"
+        "35.14258° N, 74.60895° E. Show 176x20",
+        "Show all credits 24x24"
       ]
     }
   },
@@ -523,8 +529,8 @@
         "Skip to main content [-1,-1,0,0]"
       ],
       "smallerThan40px": [
-        "30.28766° N, 69.20000° E. Show 181x20",
-        "Show all credits 364x24"
+        "30.28766° N, 69.20000° E. Show 176x20",
+        "Show all credits 24x24"
       ]
     },
     "homeNotices": "",
@@ -534,14 +540,16 @@
       "scrollsSideways": false,
       "outside": [
         "Skip to main content [-1,-1,0,0]",
-        "Terrain exaggeration [16,655,44,683]",
-        " [103,831,104,832]",
-        " [286,831,287,832]",
-        "Copy link to this view [16,873,374,917]"
+        " [29,666,49,686]",
+        " [29,757,49,777]",
+        "Terrain exaggeration [16,873,44,901]",
+        " [103,1049,104,1050]",
+        " [286,1049,287,1050]",
+        "Copy link to this view [16,1091,374,1135]"
       ],
       "smallerThan40px": [
-        "30.28766° N, 69.20000° E. Show 181x20",
-        "Show all credits 364x24"
+        "30.28766° N, 69.20000° E. Show 176x20",
+        "Show all credits 24x24"
       ]
     },
     "karakoramLayout": {
@@ -552,8 +560,8 @@
         "Skip to main content [-1,-1,0,0]"
       ],
       "smallerThan40px": [
-        "35.74821° N, 76.51427° E. Show 181x20",
-        "Show all credits 364x24"
+        "35.74821° N, 76.51427° E. Show 176x20",
+        "Show all credits 24x24"
       ]
     },
     "drag": {
@@ -575,7 +583,7 @@
     },
     "pinchOut": {
       "before": 60000,
-      "after": 40219.7,
+      "after": 40230.9,
       "zoomedIn": true
     },
     "twoFingerDragUp": {
@@ -593,14 +601,18 @@
       "scrollsSideways": false,
       "outside": [
         "اصل مواد پر جائیں [390,-1,391,0]",
-        "زمین کے ابھار میں مبالغہ [346,662,374,690]",
-        " [286,842,287,843]",
-        " [103,842,104,843]",
-        "اس منظر کا لنک کاپی کریں [16,885,374,929]"
+        " [341,676,361,696]",
+        " [341,767,361,787]",
+        "زمین کے ابھار میں مبالغہ [346,885,374,913]",
+        " [286,1065,287,1066]",
+        " [103,1065,104,1066]",
+        "اس منظر کا لنک کاپی کریں [16,1107,374,1151]",
+        "Natural Earth [554,636,619,650]",
+        "Natural Earth [3018,636,3083,650]"
       ],
       "smallerThan40px": [
-        "31.54970° N, 74.34360° E. درجے 181x20",
-        "تمام حوالے دکھائیں 364x24"
+        "31.54970° N, 74.34360° E. درجے 176x20",
+        "تمام حوالے دکھائیں 24x24"
       ]
     },
     "landscapeLayout": {
@@ -611,8 +623,8 @@
         "Skip to main content [-1,-1,0,0]"
       ],
       "smallerThan40px": [
-        "35.14258° N, 74.60895° E. Show 181x20",
-        "Show all credits 382x24"
+        "35.14258° N, 74.60895° E. Show 176x20",
+        "Show all credits 24x24"
       ]
     }
   }

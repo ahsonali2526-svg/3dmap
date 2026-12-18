@@ -1,58 +1,58 @@
 {
   "baseURL": "http://localhost:8080",
-  "date": "2026-12-16T04:07:49.577Z",
+  "date": "2026-12-18T06:59:45.121Z",
   "viewport": "1440x900 @1x",
   "login": {
     "transfers": {
-      "styles": {
+      "other": {
         "requests": 1,
-        "bytes": 19336
+        "bytes": 1535
       },
       "app scripts": {
         "requests": 3,
-        "bytes": 260908
+        "bytes": 263970
       },
-      "other": {
+      "styles": {
         "requests": 1,
-        "bytes": 1536
-      },
-      "api": {
-        "requests": 1,
-        "bytes": 892
+        "bytes": 19870
       },
       "fonts": {
         "requests": 3,
         "bytes": 153755
       },
+      "api": {
+        "requests": 1,
+        "bytes": 892
+      },
       "total": {
         "requests": 9,
-        "bytes": 436427
+        "bytes": 440022
       }
     },
     "cesiumRequests": []
   },
   "homeView": {
     "note": "cold browser cache, signed in, link \"/\"",
-    "msToEngineReady": 1543,
-    "msToAllTilesLoaded": 23047,
+    "msToEngineReady": 7924,
+    "msToAllTilesLoaded": 10016,
     "navigationTiming": {
-      "domContentLoaded": 157,
-      "load": 158,
+      "domContentLoaded": 4537,
+      "load": 4538,
       "paint": [
         [
           "first-paint",
-          136
+          4504
         ],
         [
           "first-contentful-paint",
-          204
+          4576
         ]
       ]
     },
     "transfers": {
-      "terrain metadata": {
-        "requests": 3,
-        "bytes": 443905
+      "terrain tiles": {
+        "requests": 27,
+        "bytes": 364990
       },
       "styles": {
         "requests": 1,
@@ -63,7 +63,7 @@
         "bytes": 0
       },
       "app scripts": {
-        "requests": 4,
+        "requests": 7,
         "bytes": 0
       },
       "fonts": {
@@ -72,27 +72,27 @@
       },
       "api": {
         "requests": 2,
-        "bytes": 2949
+        "bytes": 3325
       },
       "cesium engine script": {
         "requests": 2,
-        "bytes": 1106766
+        "bytes": 899265
       },
       "cesium workers and assets": {
-        "requests": 9,
-        "bytes": 1011538
+        "requests": 10,
+        "bytes": 1039327
       },
-      "terrain tiles": {
-        "requests": 26,
-        "bytes": 296120
+      "terrain metadata": {
+        "requests": 2,
+        "bytes": 222744
       },
       "relief tiles": {
         "requests": 128,
-        "bytes": 742305
+        "bytes": 722085
       },
       "total": {
-        "requests": 180,
-        "bytes": 3603583
+        "requests": 184,
+        "bytes": 3251736
       }
     },
     "quality": "medium",
@@ -101,11 +101,11 @@
   },
   "karakoramFlyIn": {
     "note": "warm app, 7 links from 1,500 km above Pakistan to 9 km over the Baltoro glacier, each waited until loaded",
-    "msTotal": 172131,
+    "msTotal": 44810,
     "steps": [
       {
         "link": "#v=74.5,33.5,1500000,0,-90",
-        "msToLoaded": 9876,
+        "msToLoaded": 4566,
         "transfers": {
           "requests": 58,
           "bytes": 564295
@@ -113,7 +113,7 @@
       },
       {
         "link": "#v=75.6,34.9,600000,10,-60",
-        "msToLoaded": 11823,
+        "msToLoaded": 3587,
         "transfers": {
           "requests": 64,
           "bytes": 1000678
@@ -121,15 +121,15 @@
       },
       {
         "link": "#v=76.2,35.3,250000,15,-40",
-        "msToLoaded": 20592,
+        "msToLoaded": 6627,
         "transfers": {
-          "requests": 118,
-          "bytes": 1449927
+          "requests": 115,
+          "bytes": 1364438
         }
       },
       {
         "link": "#v=76.36,35.42,90000,20,-28",
-        "msToLoaded": 33467,
+        "msToLoaded": 6482,
         "transfers": {
           "requests": 155,
           "bytes": 2717328
@@ -137,7 +137,7 @@
       },
       {
         "link": "#v=76.36559,35.41528,40000,20,-24",
-        "msToLoaded": 47184,
+        "msToLoaded": 10985,
         "transfers": {
           "requests": 148,
           "bytes": 2569433
@@ -145,115 +145,115 @@
       },
       {
         "link": "#v=76.36559,35.41528,20333,20,-22",
-        "msToLoaded": 23432,
+        "msToLoaded": 31,
         "transfers": {
-          "requests": 59,
-          "bytes": 1206150
+          "requests": 0,
+          "bytes": 0
         }
       },
       {
         "link": "#v=76.45,35.62,9000,20,-18",
-        "msToLoaded": 15257,
+        "msToLoaded": 2032,
         "transfers": {
-          "requests": 77,
-          "bytes": 1743502
+          "requests": 0,
+          "bytes": 0
         }
       }
     ],
     "total": {
-      "requests": 679,
-      "bytes": 11251313
+      "requests": 540,
+      "bytes": 8216172
     }
   },
   "memoryBeforeNavigation": {
-    "jsHeapUsedMB": 37.6,
-    "jsHeapTotalMB": 48.1,
-    "domNodes": 264,
-    "performanceMemoryUsedMB": 56.3
+    "jsHeapUsedMB": 35.6,
+    "jsHeapTotalMB": 38.7,
+    "domNodes": 281,
+    "performanceMemoryUsedMB": 49.1
   },
   "navigation": {
-    "seconds": 154,
+    "seconds": 166,
     "placesVisited": 2,
     "transfers": {
       "terrain tiles": {
-        "requests": 414,
-        "bytes": 3583848
+        "requests": 366,
+        "bytes": 4480953
       },
       "basemap tiles": {
-        "requests": 381,
-        "bytes": 2649348
+        "requests": 492,
+        "bytes": 3527821
       },
       "relief tiles": {
-        "requests": 336,
-        "bytes": 588047
+        "requests": 374,
+        "bytes": 984535
       },
       "total": {
-        "requests": 1131,
-        "bytes": 6821243
+        "requests": 1232,
+        "bytes": 8993309
       }
     },
     "frameIntervalWhileMovingMs": {
       "note": "SOFTWARE WebGL (SwiftShader): relative figure only, not what a GPU gives",
-      "samples": 17,
-      "median": 386.4,
-      "p90": 425.2,
-      "worst": 426.8
+      "samples": 31,
+      "median": 19.9,
+      "p90": 443.8,
+      "worst": 820.6
     },
     "qualityAtEnd": "medium",
     "canvasAtEnd": "1440x844 @1.00",
     "noticesAtEnd": ""
   },
   "memoryAfterNavigation": {
-    "jsHeapUsedMB": 43.1,
-    "jsHeapTotalMB": 50.2,
-    "domNodes": 272,
-    "performanceMemoryUsedMB": 55.3
+    "jsHeapUsedMB": 39.6,
+    "jsHeapTotalMB": 41.6,
+    "domNodes": 289,
+    "performanceMemoryUsedMB": 53.3
   },
   "memoryAfterNavigationAndGC": {
-    "jsHeapUsedMB": 42.1,
-    "jsHeapTotalMB": 44.7,
-    "domNodes": 272,
-    "performanceMemoryUsedMB": 55.1
+    "jsHeapUsedMB": 38.2,
+    "jsHeapTotalMB": 40,
+    "domNodes": 289,
+    "performanceMemoryUsedMB": 51.9
   },
   "longTasks": {
     "note": "main-thread tasks over 50 ms since the last full page load; software WebGL makes every drawn frame a long task here",
-    "count": 632,
-    "over200ms": 620,
-    "over1000ms": 64,
+    "count": 51,
+    "over200ms": 41,
+    "over1000ms": 30,
     "longest": [
       {
-        "start": 175717,
-        "ms": 1154
+        "start": 63107,
+        "ms": 20046
       },
       {
-        "start": 373603,
-        "ms": 1129
+        "start": 189808,
+        "ms": 11924
       },
       {
-        "start": 374736,
-        "ms": 1127
+        "start": 124041,
+        "ms": 9399
       },
       {
-        "start": 381273,
-        "ms": 1126
+        "start": 161863,
+        "ms": 8198
       },
       {
-        "start": 375866,
-        "ms": 1118
+        "start": 92342,
+        "ms": 6448
       },
       {
-        "start": 385673,
-        "ms": 1117
+        "start": 109293,
+        "ms": 6022
       },
       {
-        "start": 371419,
-        "ms": 1093
+        "start": 201876,
+        "ms": 4984
       },
       {
-        "start": 174623,
-        "ms": 1092
+        "start": 216298,
+        "ms": 4339
       }
     ],
-    "totalMs": 378506
+    "totalMs": 134300
   }
 }

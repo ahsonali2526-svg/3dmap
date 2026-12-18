@@ -74,6 +74,9 @@ const PLACES: PlaceRecord[] = [
   place({ id: 'n7', kind: 'village', name: 'Chak 5', lon: 70.0, lat: 28.0, rank: 5 }),
   place({ id: 'n8', kind: 'village', name: 'New Lahore Town', lon: 73.0, lat: 31.0, rank: 5 }),
   place({ id: 'n9', kind: 'town', name: '100% Colony', lon: 72.5, lat: 31.5, rank: 2 }),
+  // A typo for a city must not lose to a town whose name merely contains it.
+  place({ id: 'n10', kind: 'city', name: 'Peshawar', lon: 71.58, lat: 34.01, rank: 1 }),
+  place({ id: 'n11', kind: 'town', name: 'Gopeshwar', lon: 79.32, lat: 30.4, rank: 2 }),
 ];
 
 describe('query helpers', () => {
@@ -129,6 +132,10 @@ describe.skipIf(!hasTestDatabase)('search and labels (live database)', () => {
 
     it('forgives a typo', async () => {
       expect((await ids('islamabd'))[0]).toBe('n3');
+    });
+
+    it('puts a city found by a typo above a smaller place that contains the typed letters', async () => {
+      expect((await ids('peshwar')).slice(0, 2)).toEqual(['n10', 'n11']);
     });
 
     it('matches % literally, not as a wildcard', async () => {

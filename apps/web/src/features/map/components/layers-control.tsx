@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Slider } from '@/components/ui/slider';
+import { isolate } from '@/lib/utils';
 import { layerRegistry } from '@/engine';
 import { useMap } from '../map-context';
 import { useMapStore } from '../map-store';
@@ -106,13 +107,13 @@ function LayerRow({ id, config }: { id: string; config: MapLayerConfig | undefin
           <p id={detailId} className="mt-1 text-xs leading-snug text-muted-foreground">
             {available && dataset !== null
               ? t('map.layers.dataset', {
-                  title: dataset.title,
+                  title: isolate(dataset.title),
                   count: dataset.records,
                   records: dataset.records.toLocaleString(),
                 })
               : config?.buildCommand === undefined
                 ? t('map.layers.notBuilt')
-                : t('map.layers.notBuiltWith', { command: config.buildCommand })}
+                : t('map.layers.notBuiltWith', { command: isolate(config.buildCommand) })}
           </p>
           {error !== undefined && (
             <p role="status" className="mt-1 text-xs font-medium text-destructive">

@@ -1,0 +1,159 @@
+{
+  "p2-00": {
+    "search Lahore": {
+      "medianMs": 13,
+      "maxMs": 20,
+      "count": 10,
+      "first": [
+        "Lahore (city)",
+        "Lahore Cant (town)",
+        "Nawan Lahore (village)"
+      ]
+    },
+    "search lah (prefix)": {
+      "medianMs": 46,
+      "maxMs": 56,
+      "count": 10,
+      "first": [
+        "Lah (hamlet)",
+        "Lahore (city)",
+        "Lahar (town)"
+      ]
+    },
+    "search Rawalpindi near Islamabad": {
+      "medianMs": 15,
+      "maxMs": 33,
+      "count": 3,
+      "first": [
+        "Rawalpindi (city)",
+        "Rawalpindi Cantonment (town)",
+        "Pindi Rawan (village)"
+      ]
+    },
+    "search کراچی": {
+      "medianMs": 13,
+      "maxMs": 20,
+      "count": 5,
+      "first": [
+        "Karachi (city)",
+        "New Karachi (town)",
+        "North Karachi Sector 5 J (suburb)"
+      ]
+    },
+    "search K2": {
+      "medianMs": 191,
+      "maxMs": 249,
+      "count": 2,
+      "first": [
+        "K2 (peak)",
+        "K2 Glacier (glacier)"
+      ]
+    },
+    "search typo Peshwar": {
+      "medianMs": 25,
+      "maxMs": 35,
+      "count": 10,
+      "first": [
+        "Peshawar (city)",
+        "Peshawar Cantonment (town)",
+        "Gopeshwar (town)"
+      ]
+    },
+    "search nothing (qxzvw)": {
+      "medianMs": 16,
+      "maxMs": 27,
+      "count": 0,
+      "first": []
+    },
+    "labels Pakistan rank<=3": {
+      "medianMs": 47,
+      "maxMs": 63,
+      "count": 400,
+      "first": [
+        "Delhi (city)",
+        "Karachi (city)",
+        "Lahore (city)"
+      ]
+    },
+    "labels Lahore 60 km rank<=8": {
+      "medianMs": 21,
+      "maxMs": 36,
+      "count": 400,
+      "first": [
+        "Lahore (city)",
+        "Sheikhupura (city)",
+        "Ferozewala (city)"
+      ]
+    }
+  },
+  "p2-01": {
+    "options": [
+      "Lahore\nلاہور\nCity · population 11,126,285",
+      "Lahore Cant\nلاہور کینٹ\nTown",
+      "Nawan Lahore\nنواں لاہور\nVillage",
+      "Lahore Junction\nلاہور جنکشن\nRailway station",
+      "Lahore Cantonment\nلاہور چھاؤنی\nRailway station",
+      "Lahore Garden\nNeighbourhood",
+      "New Lahore Mohalla\nNeighbourhood",
+      "Chhota Lahor\nچھوٹا لاہور\nTown",
+      "Lahor\nVillage",
+      "Lahori Sholgara\nVillage"
+    ]
+  },
+  "p2-03": {
+    "options": [
+      "کراچی\nKarachi\nشہر · آبادی 14,910,352",
+      "نیو کراچی\nNew Karachi\nقصبہ",
+      "نارتھ کراچی سیکٹر 5 جے\nNorth Karachi Sector 5 J\nمضافاتی علاقہ",
+      "کراچی محلہ\nKarachi Mohallah\nمحلہ",
+      "نئی کراچی ٹاؤن\nعلاقہ"
+    ]
+  },
+  "p2-05-place-names-pakistan": {
+    "link": "#v=69.5,30,2400000&b=terrain&l=places",
+    "labelRequests": 1,
+    "labelsInLastAnswer": 400,
+    "lastQuery": "?bbox=52.032%2C20.934%2C86.968%2C37.026&maxRank=2"
+  },
+  "p2-06-place-names-pakistan-urdu": {
+    "link": "#v=69.5,30,2400000&b=terrain&l=places",
+    "labelRequests": 1,
+    "labelsInLastAnswer": 400,
+    "lastQuery": "?bbox=52.032%2C20.934%2C86.968%2C37.026&maxRank=2"
+  },
+  "p2-07-place-names-punjab-streets": {
+    "link": "#v=73.2,32.2,420000&b=streets&l=places",
+    "labelRequests": 1,
+    "labelsInLastAnswer": 400,
+    "lastQuery": "?bbox=70.551%2C30.871%2C75.849%2C33.473&maxRank=4"
+  },
+  "p2-08-place-names-islamabad-dark": {
+    "link": "#v=73.06,33.66,45000&b=dark&l=places",
+    "labelRequests": 1,
+    "labelsInLastAnswer": 300,
+    "lastQuery": "?bbox=72.779%2C33.522%2C73.341%2C33.797&maxRank=6"
+  },
+  "p2-09-place-names-karakoram": {
+    "link": "#v=76.0,35.3,95000,20,-35&b=terrain&l=places",
+    "labelRequests": 1,
+    "labelsInLastAnswer": 400,
+    "lastQuery": "?bbox=75.162%2C35.692%2C79.733%2C39.131&maxRank=5"
+  },
+  "p2-10-place-names-small-town-urdu": {
+    "link": "#v=72.35,32.93,30000&b=streets&l=places",
+    "labelRequests": 1,
+    "labelsInLastAnswer": 20,
+    "lastQuery": "?bbox=72.164%2C32.838%2C72.536%2C33.021&maxRank=6"
+  },
+  "p2-11": {
+    "places": "Place names\n\nData: ⁨OpenStreetMap places and named features⁩ (173,742 records)\n\nOpacity\n100%\nAa\nCities\nAa\nTowns and villages\nAa\nLakes, rivers, glaciers\nAa\nPeaks, passes, parks",
+    "boundaries": "Administrative boundaries\n\nNot built on this server yet. An administrator can build it with: ⁨bash pipeline/boundaries/build.sh⁩",
+    "credits": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30. World backdrop: Terrain Tiles (Mapzen/Tilezen: ETOPO1, GMTED2010, SRTM courtesy of NOAA and the U.S. Geological Survey); made with Natural Earth. · © OpenStreetMap contributors"
+  },
+  "p2-02": {
+    "link": "#v=74.314183,31.220353,46247,0,-50.34"
+  },
+  "p2-04": {
+    "link": "#v=76.5133,35.835462,14667.7,0,-50.05"
+  }
+}

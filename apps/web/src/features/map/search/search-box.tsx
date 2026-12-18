@@ -3,7 +3,7 @@ import { LoaderIcon, MapPinIcon, SearchIcon, XIcon } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '@/i18n/format';
-import { cn } from '@/lib/utils';
+import { cn, isolate } from '@/lib/utils';
 import { formatDecimalDegrees } from '../lib/coordinates';
 import { useMap } from '../map-context';
 import { parseCoordinates, type ParsedPosition } from './parse-coordinates';
@@ -241,7 +241,9 @@ function SearchBox() {
                     </span>
                     {option.result.datasetStatus === 'provisional' && (
                       <span className="mt-0.5 block text-xs font-medium text-marker">
-                        {t('map.search.provisional', { dataset: option.result.datasetTitle })}
+                        {t('map.search.provisional', {
+                          dataset: isolate(option.result.datasetTitle),
+                        })}
                       </span>
                     )}
                   </span>

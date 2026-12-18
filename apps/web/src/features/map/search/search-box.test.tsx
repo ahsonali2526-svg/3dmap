@@ -103,7 +103,9 @@ describe('SearchBox', () => {
     expect(options[0]).toHaveTextContent('Lahore');
     expect(options[0]).toHaveTextContent('لاہور');
     expect(options[0]).toHaveTextContent('City · population 13,004,135');
-    expect(options[1]).toHaveTextContent('Provisional boundary: geoBoundaries gbOpen Pakistan');
+    expect(options[1]).toHaveTextContent(
+      'Provisional boundary: \u2068geoBoundaries gbOpen Pakistan\u2069',
+    );
     expect(
       fetchMock.mock.calls.some(
         ([url]) => typeof url === 'string' && url.startsWith('/api/search?q=lahore'),

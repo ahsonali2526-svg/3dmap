@@ -60,3 +60,34 @@ export function labelStyle(label: PlaceLabel): TextStyle {
   if (label.rank <= 3) return { size: 14, weight: 600, fill: '#ffffff', halo };
   return { size: 12, weight: 500, fill: '#e8edf5', halo };
 }
+
+/** A label's box on the screen, in CSS pixels, centred on (x, y). */
+export interface ScreenBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Room kept clear around every name, in CSS pixels. */
+export const LABEL_GAP = 4;
+
+/**
+ * Which names to show so that none covers another. `boxes` is in order of
+ * importance, most important first; a name is kept when it clears every name
+ * already kept, so a city always wins over the village beside it. A `null`
+ * box (the place is behind the camera) is hidden and takes no room.
+ */
+export function declutter(boxes: readonly (ScreenBox | null)[], gap = LABEL_GAP): boolean[] {
+  const kept: ScreenBox[] = [];
+  return boxes.map((box) => {
+    if (box === null) return false;
+    const clear = kept.every(
+      (other) =>
+        Math.abs(box.x - other.x) * 2 >= box.width + other.width + gap * 2 ||
+        Math.abs(box.y - other.y) * 2 >= box.height + other.height + gap * 2,
+    );
+    if (clear) kept.push(box);
+    return clear;
+  });
+}

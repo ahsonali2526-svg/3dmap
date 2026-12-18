@@ -114,7 +114,7 @@ jobs:
   # A regression here would otherwise surface hours into a data build on a
   # server (or, for the styles, when 06-manifest.sh refuses to run).
   pipeline:
-    name: Pipeline checks (styles, OSM and terrain tools)
+    name: Pipeline checks (styles, OSM, terrain, places and boundaries tools)
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -132,7 +132,10 @@ jobs:
         with:
           python-version: '3.13'
           cache: pip
-          cache-dependency-path: pipeline/terrain/requirements.txt
+          cache-dependency-path: |
+            pipeline/terrain/requirements.txt
+            pipeline/places/requirements.txt
+            pipeline/boundaries/requirements.txt
 
       # streets.json and dark.json are generated (and excluded from Prettier):
       # they must be what build.mjs produces. Standard library only.
@@ -151,6 +154,13 @@ jobs:
         run: |
           python -m pip install --quiet -r requirements.txt
           python -m pytest -q tests/test_qmesh.py tests/test_pipeline_state.py
+
+      # Gazetteer extraction (search and place names) and the boundary
+      # preparation (pinned checksums, geometry repair), on small inputs.
+      - name: Places and boundaries pipeline unit tests
+        run: |
+          python -m pip install --quiet -r pipeline/places/requirements.txt -r pipeline/boundaries/requirements.txt
+          python -m pytest -q pipeline/places/tests pipeline/boundaries/tests
 
   # -------------------------------------------------------------------------
   # Docker images + end-to-end tests against the built production stack

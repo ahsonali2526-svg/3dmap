@@ -96,10 +96,14 @@ export async function createAccount(page: Page, account: Account): Promise<void>
  */
 export async function closeMenu(page: Page): Promise<void> {
   const menu = page.getByRole('menu');
+  // The menu fades out. Behind it the map may be loading, and with WebGL drawn
+  // in software that can hold the closing animation for seconds (seen on the
+  // real-data stack: the menu was already "closed" but still on screen after
+  // 1 s), so each try waits longer than the animation can.
   await expect(async () => {
     await page.keyboard.press('Escape');
-    await expect(menu).toBeHidden({ timeout: 1_000 });
-  }).toPass({ timeout: 10_000 });
+    await expect(menu).toBeHidden({ timeout: 5_000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 /**

@@ -8,10 +8,13 @@
  * and Urdu forms, so "lahore", "Lahore" and "لاہور" find the same city.
  *
  * Order: an exact name first, then a name that starts with the query (or has
- * a word that does), then one that contains it, then a fuzzy match (pg_trgm
- * word similarity, which forgives a typo or two). Within each, the more
- * important feature (lower rank), then the closer one when the caller says
- * where it is looking, then the bigger population.
+ * a word that does), then everything else: names that contain the query inside
+ * a word, and fuzzy matches (pg_trgm strict word similarity of at least 0.5,
+ * which forgives a typo or two, so "Peshwar" finds Peshawar). Within each, the
+ * more important feature (lower rank), then the better match, then the closer
+ * one when the caller says where it is looking, then the bigger population.
+ * Infix and fuzzy matches share a class so that a typo for a city is not
+ * pushed below a hamlet whose name merely contains the typed letters.
  */
 import type pg from 'pg';
 
@@ -88,7 +91,7 @@ export async function searchGeodata(db: Queryable, options: SearchOptions): Prom
              p.west, p.south, p.east, p.north, p.population, p.ele, p.rank::int as rank,
              p.search, p.geom
         from places p join geodata_loads l using (dataset)
-       where p.search like '%' || $2 || '%' escape '\\' or $1 <% p.search
+       where p.search like '%' || $2 || '%' escape '\\' or $1 <<% p.search
       union all
       select 'admin', a.dataset, l.manifest ->> 'title',
              coalesce(l.manifest ->> 'status', 'provisional'),
@@ -99,7 +102,7 @@ export async function searchGeodata(db: Queryable, options: SearchOptions): Prom
              a.west, a.south, a.east, a.north, null, null, a.level + 1,
              a.search, a.label_point
         from admin_units a join geodata_loads l using (dataset)
-       where a.search like '%' || $2 || '%' escape '\\' or $1 <% a.search
+       where a.search like '%' || $2 || '%' escape '\\' or $1 <<% a.search
     )
     select source, dataset, dataset_title, dataset_status, id, kind, name, name_en, name_ur,
            lon, lat, west, south, east, north, population, ele, rank,
@@ -107,10 +110,9 @@ export async function searchGeodata(db: Queryable, options: SearchOptions): Prom
              when lower(name) = $1 or lower(coalesce(name_en, '')) = $1
                   or lower(coalesce(name_ur, '')) = $1 then 0
              when search like $2 || '%' escape '\\' or search like '% ' || $2 || '%' escape '\\' then 1
-             when search like '%' || $2 || '%' escape '\\' then 2
-             else 3
+             else 2
            end as match_class,
-           word_similarity($1, search) as similarity
+           strict_word_similarity($1, search) as similarity
       from hits
      order by match_class, rank, similarity desc,
               case when $4::float8 is null then 0

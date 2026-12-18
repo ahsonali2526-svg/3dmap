@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 import { QueryError } from '@/components/layout/query-error';
 import { Button } from '@/components/ui/button';
+import { isolate } from '@/lib/utils';
 import {
   initialQualityTier,
   layerRegistry,
@@ -364,7 +365,7 @@ function MapSession({ config, quality, getStartView, onView, onRestart }: Sessio
           : null,
         ...layers.map((layer) => ({
           attribution: layerCredit(layer.id, config.layers, (title) =>
-            t('map.layers.provisionalCredit', { title }),
+            t('map.layers.provisionalCredit', { title: isolate(title) }),
           ),
         })),
       ]),

@@ -56,7 +56,9 @@ describe('LayersControl', () => {
     const { user, section, fake } = await openPanel();
     const checkbox = within(section).getByRole('checkbox', { name: 'Place names' });
     expect(checkbox).toBeEnabled();
-    expect(checkbox).toHaveAccessibleDescription('Data: OpenStreetMap places (3 records)');
+    expect(checkbox).toHaveAccessibleDescription(
+      'Data: \u2068OpenStreetMap places\u2069 (3 records)',
+    );
 
     await user.click(checkbox);
     expect(checkbox).toBeChecked();
@@ -75,7 +77,7 @@ describe('LayersControl', () => {
     const checkbox = within(section).getByRole('checkbox', { name: 'Administrative boundaries' });
     expect(checkbox).toBeDisabled();
     expect(checkbox).toHaveAccessibleDescription(
-      'Not built on this server yet. An administrator can build it with: bash pipeline/boundaries/build.sh',
+      'Not built on this server yet. An administrator can build it with: \u2068bash pipeline/boundaries/build.sh\u2069',
     );
   });
 
@@ -110,7 +112,7 @@ describe('LayersControl', () => {
     expect(
       screen.getAllByText((_, element) =>
         (element?.textContent ?? '').includes(
-          'geoBoundaries gbOpen Pakistan (provisional boundaries)',
+          '\u2068geoBoundaries gbOpen Pakistan\u2069 (provisional boundaries)',
         ),
       ).length,
     ).toBeGreaterThan(0);
@@ -133,7 +135,7 @@ describe('LayersControl', () => {
     const checkbox = within(section).getByRole('checkbox', { name: 'Place names' });
     expect(checkbox).toBeDisabled();
     expect(checkbox).toHaveAccessibleDescription(
-      'Not built on this server yet. An administrator can build it with: bash pipeline/places/build.sh',
+      'Not built on this server yet. An administrator can build it with: \u2068bash pipeline/places/build.sh\u2069',
     );
   });
 

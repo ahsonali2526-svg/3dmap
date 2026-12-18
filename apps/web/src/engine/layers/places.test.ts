@@ -1,7 +1,7 @@
 import type { PlaceLabel } from '@pk3d/shared/contracts/search';
 import { describe, expect, it } from 'vitest';
 import { layerRegistry } from './index';
-import { labelStyle, labelText, maxRankForHeight, placesLayer } from './places';
+import { declutter, labelStyle, labelText, maxRankForHeight, placesLayer } from './places';
 
 const label = (overrides: Partial<PlaceLabel>): PlaceLabel => ({
   id: 'n1',
@@ -49,5 +49,33 @@ describe('place names layer', () => {
     expect(labelStyle(label({ rank: 1 })).size).toBeGreaterThan(
       labelStyle(label({ rank: 6 })).size,
     );
+  });
+});
+
+describe('declutter', () => {
+  const box = (x: number, y: number, width = 60, height = 20) => ({ x, y, width, height });
+
+  it('keeps names that do not touch', () => {
+    expect(declutter([box(0, 0), box(100, 0), box(0, 40)])).toEqual([true, true, true]);
+  });
+
+  it('hides a less important name that covers a kept one', () => {
+    expect(declutter([box(0, 0), box(30, 5)])).toEqual([true, false]);
+  });
+
+  it('keeps the gap between names', () => {
+    // 60 wide boxes 62 apart leave 2 px, less than the 4 px gap on each side.
+    expect(declutter([box(0, 0), box(62, 0)])).toEqual([true, false]);
+    expect(declutter([box(0, 0), box(68, 0)])).toEqual([true, true]);
+  });
+
+  it('lets a hidden name take no room', () => {
+    // The second covers the first and is hidden, so the third, which only
+    // covers the second, is kept.
+    expect(declutter([box(0, 0), box(50, 0), box(100, 0)])).toEqual([true, false, true]);
+  });
+
+  it('hides places behind the camera', () => {
+    expect(declutter([null, box(0, 0)])).toEqual([false, true]);
   });
 });

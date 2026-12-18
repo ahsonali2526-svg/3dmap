@@ -100,6 +100,11 @@ async function open(name, hash, { language = 'en', profile = DESKTOP } = {}) {
 
 async function settle(page, timeoutMs = 300_000) {
   const debug = page.getByTestId('map-debug');
+  // Shift+D is ignored while a text box has focus (after picking a search result, for one).
+  await page.evaluate(() => {
+    const active = globalThis.document.activeElement;
+    if (active instanceof globalThis.HTMLElement) active.blur();
+  });
   if (!(await debug.isVisible())) await page.keyboard.press('Shift+D');
   await debug.waitFor({ state: 'visible' });
   const started = Date.now();
@@ -127,7 +132,8 @@ async function settleLabels(page, labelRequests) {
 }
 
 async function shot(page, file) {
-  await page.screenshot({ path: resolve(outDir, file) });
+  // Software WebGL at twice the pixels can take many seconds for one frame.
+  await page.screenshot({ path: resolve(outDir, file), timeout: 120_000 });
   console.log(`wrote ${file}`);
 }
 
@@ -138,8 +144,51 @@ function job(name, run) {
 
 const settingsButton = (page) => page.getByRole('button', { name: 'Map settings', exact: true });
 
+// How long search and labels take through the whole stack (Caddy, API,
+// PostgreSQL), from inside the signed-in page. Median of 7 after one warm-up.
+job('p2-00-api-timing', async () => {
+  const { context, page } = await open('p2-00', '#v=69.5,30,3000000&b=terrain');
+  const paths = {
+    'search Lahore': '/api/search?q=Lahore',
+    'search lah (prefix)': '/api/search?q=lah',
+    'search Rawalpindi near Islamabad': '/api/search?q=Rawalpindi&lon=73.05&lat=33.68',
+    'search کراچی': `/api/search?q=${encodeURIComponent('کراچی')}`,
+    'search K2': '/api/search?q=K2',
+    'search typo Peshwar': '/api/search?q=Peshwar',
+    'search nothing (qxzvw)': '/api/search?q=qxzvw',
+    'labels Pakistan rank<=3': '/api/places/labels?bbox=60,23,78,37.5&maxRank=3',
+    'labels Lahore 60 km rank<=8': '/api/places/labels?bbox=73.9,31.3,74.7,31.8&maxRank=8',
+  };
+  const timing = await page.evaluate(async (entries) => {
+    const out = {};
+    for (const [name, path] of entries) {
+      const times = [];
+      let body = null;
+      for (let i = 0; i < 8; i += 1) {
+        const start = performance.now();
+        const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store' });
+        body = await response.json();
+        if (i > 0) times.push(performance.now() - start);
+      }
+      times.sort((a, b) => a - b);
+      out[name] = {
+        medianMs: Math.round(times[Math.floor(times.length / 2)]),
+        maxMs: Math.round(times.at(-1)),
+        count: (body.results ?? body.labels ?? []).length,
+        first: (body.results ?? body.labels ?? [])
+          .slice(0, 3)
+          .map((entry) => `${entry.nameEn ?? entry.name} (${entry.kind})`),
+      };
+    }
+    return out;
+  }, Object.entries(paths));
+  results['p2-00'] = timing;
+  console.log(JSON.stringify(timing, null, 2));
+  await context.close();
+});
+
 job('p2-01-search-lahore-results', async () => {
-  const { context, page } = await open('p2-01', '#v=69.5,30,6000000&b=terrain');
+  const { context, page } = await open('p2-01', '#v=69.5,30,3000000&b=terrain');
   await settle(page);
   await page.getByTestId('map-search-input').fill('Lahore');
   const list = page.getByTestId('map-search-results');
@@ -159,7 +208,7 @@ job('p2-01-search-lahore-results', async () => {
 });
 
 job('p2-03-search-urdu', async () => {
-  const { context, page } = await open('p2-03', '#v=69.5,30,6000000&b=terrain', {
+  const { context, page } = await open('p2-03', '#v=69.5,30,3000000&b=terrain', {
     language: 'ur',
   });
   await settle(page);
@@ -173,7 +222,7 @@ job('p2-03-search-urdu', async () => {
 });
 
 job('p2-04-search-position', async () => {
-  const { context, page } = await open('p2-04', '#v=69.5,30,6000000&b=terrain');
+  const { context, page } = await open('p2-04', '#v=69.5,30,3000000&b=terrain');
   await settle(page);
   await page.getByTestId('map-search-input').fill('35.8817, 76.5133');
   const option = page.getByTestId('map-search-results').getByRole('option').first();

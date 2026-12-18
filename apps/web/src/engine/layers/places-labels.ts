@@ -1,10 +1,14 @@
 import {
+  type Billboard,
   BillboardCollection,
+  Cartesian2,
   Cartesian3,
+  Cartographic,
   Color,
   HeightReference,
   HorizontalOrigin,
   Math as CesiumMath,
+  SceneTransforms,
   VerticalOrigin,
 } from 'cesium';
 import {
@@ -17,12 +21,25 @@ import { apiRequest } from '@/lib/api-client';
 import type { MountedLayer } from '../layer-registry';
 import { drawText, pageFontFamily, type TextImage } from '../text-image';
 import type { CesiumLayerContext } from './context';
-import { PLACES_LAYER_ID, labelStyle, labelText, maxRankForHeight } from './places';
+import {
+  PLACES_LAYER_ID,
+  declutter,
+  labelStyle,
+  labelText,
+  maxRankForHeight,
+  type ScreenBox,
+} from './places';
 
 /** Wait this long after the camera stops before asking for the labels of the new view. */
 const SETTLE_MS = 200;
 /** Text pictures kept for reuse (a label that scrolls out and back in is not drawn again). */
 const IMAGE_CACHE_SIZE = 1500;
+
+interface Placed {
+  label: PlaceLabel;
+  image: TextImage;
+  billboard: Billboard;
+}
 
 interface ViewQuery {
   bbox: string;
@@ -38,6 +55,9 @@ export function mountPlaceLabels(context: CesiumLayerContext): MountedLayer {
   const collection = context.primitives.add(new BillboardCollection({ scene }));
   const images = new Map<string, TextImage | null>();
   let labels: PlaceLabel[] = [];
+  /** The names on the map, most important first. */
+  let placed: Placed[] = [];
+  const scratch = new Cartesian2();
   let opacity = 1;
   let lastQuery: string | null = null;
   let controller: AbortController | null = null;
@@ -61,15 +81,40 @@ export function mountPlaceLabels(context: CesiumLayerContext): MountedLayer {
     return image;
   };
 
+  /** Where a place's name sits on the screen, or `null` when the place is behind the camera. */
+  const screenBox = ({ label, image }: Placed): ScreenBox | null => {
+    const ground = scene.globe.getHeight(Cartographic.fromDegrees(label.lon, label.lat)) ?? 0;
+    const position = Cartesian3.fromDegrees(label.lon, label.lat, ground);
+    const point = SceneTransforms.worldToWindowCoordinates(scene, position, scratch);
+    if (point === undefined) return null;
+    return { x: point.x, y: point.y, width: image.width, height: image.height };
+  };
+
+  /** Show only the names that do not cover a more important one. */
+  const layout = (): void => {
+    if (placed.length === 0) return;
+    const shown = declutter(placed.map(screenBox));
+    let changed = false;
+    for (const [index, entry] of placed.entries()) {
+      const show = shown[index] === true;
+      if (entry.billboard.show !== show) {
+        entry.billboard.show = show;
+        changed = true;
+      }
+    }
+    if (changed) context.requestRender();
+  };
+
   const draw = (): void => {
     collection.removeAll();
     const lang = language();
     const tint = Color.WHITE.withAlpha(opacity);
-    // Most important last, so it is drawn on top where names overlap.
+    const next: Placed[] = [];
+    // Most important last, so it is drawn on top while a move is under way.
     for (const label of [...labels].reverse()) {
       const image = imageFor(labelText(label, lang), label);
       if (image === null) continue;
-      collection.add({
+      const billboard = collection.add({
         position: Cartesian3.fromDegrees(label.lon, label.lat),
         image: image.canvas,
         width: image.width,
@@ -82,7 +127,10 @@ export function mountPlaceLabels(context: CesiumLayerContext): MountedLayer {
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         id: { layer: PLACES_LAYER_ID, place: label.id },
       });
+      next.push({ label, image, billboard });
     }
+    placed = next.reverse();
+    layout();
     context.requestRender();
   };
 
@@ -153,7 +201,12 @@ export function mountPlaceLabels(context: CesiumLayerContext): MountedLayer {
     }, SETTLE_MS);
   };
 
-  const removeMoveEnd = scene.camera.moveEnd.addEventListener(schedule);
+  const removeMoveEnd = scene.camera.moveEnd.addEventListener(() => {
+    layout();
+    schedule();
+  });
+  // Names that meet while the camera moves give way to each other as it goes.
+  const removeChanged = scene.camera.changed.addEventListener(layout);
   // The language switch rewrites <html lang>; names follow it without a new request.
   const observer = new MutationObserver(() => {
     family = pageFontFamily();
@@ -186,6 +239,7 @@ export function mountPlaceLabels(context: CesiumLayerContext): MountedLayer {
       if (timer !== null) clearTimeout(timer);
       controller?.abort();
       removeMoveEnd();
+      removeChanged();
       observer.disconnect();
       context.primitives.remove(collection);
       context.requestRender();
