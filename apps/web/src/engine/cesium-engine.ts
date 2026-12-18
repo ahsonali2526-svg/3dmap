@@ -59,10 +59,12 @@ import {
 } from './types';
 import {
   clamp,
+  exaggerateHeight,
   flightDuration,
   lightElevationForHeight,
   lookPitch,
   metersPerPixel,
+  needsAimCorrection,
   normalizeHeading,
   toDegrees,
   toRadians,
@@ -182,6 +184,8 @@ class CesiumMapEngine implements MapEngine {
   #tilesQueued = 0;
 
   #moving = false;
+  /** Counts camera moves that start a flight or set a view, so a late aim correction knows it is stale. */
+  #pointFlight = 0;
   #movedLastFrame = false;
   #settleTimer: ReturnType<typeof setTimeout> | null = null;
   #lastCamera: { position: Cartesian3; direction: Cartesian3; up: Cartesian3 } | null = null;
@@ -438,6 +442,7 @@ class CesiumMapEngine implements MapEngine {
 
   setView(view: CameraView): void {
     if (this.#destroyed) return;
+    this.#pointFlight += 1;
     this.#cancelAnimation();
     this.#camera.cancelFlight();
     this.#camera.setView({
@@ -453,6 +458,7 @@ class CesiumMapEngine implements MapEngine {
 
   flyTo(target: FlyToTarget, options: FlyToOptions = {}): Promise<boolean> {
     if (this.#destroyed) return Promise.resolve(false);
+    this.#pointFlight += 1;
     this.#cancelAnimation();
     // Every flight goes through here (Home now, search results later), so
     // this is where "reduce motion" is honoured for all of them.
@@ -1102,19 +1108,53 @@ class CesiumMapEngine implements MapEngine {
     callbacks: { duration: number; complete: () => void; cancel: () => void },
   ): void {
     const cartographic = Cartographic.fromDegrees(target.lon, target.lat);
+    const exaggeration = this.#scene.verticalExaggeration;
+    const relative = this.#scene.verticalExaggerationRelativeHeight;
     // The drawn surface is scaled by the exaggeration; aim at what is drawn.
-    const drawn =
+    // Without a given height, only the terrain already loaded is known, which
+    // from far away is a coarse level (several kilometres low on a peak), so
+    // the exact height is fetched while the camera flies and the aim is put
+    // right at the end if it was off by enough to see.
+    const exact = target.height === undefined ? this.sampleElevation(target.lon, target.lat) : null;
+    const aimed =
       target.height === undefined
         ? (this.#scene.globe.getHeight(cartographic) ?? 0)
-        : target.height * this.#scene.verticalExaggeration;
-    const centre = Cartesian3.fromDegrees(target.lon, target.lat, drawn);
-    this.#camera.flyToBoundingSphere(new BoundingSphere(centre, 0), {
+        : exaggerateHeight(target.height, exaggeration, relative);
+    const range = Math.max(target.range, MINIMUM_ZOOM_DISTANCE * 4);
+    const pitch = toRadians(clamp(target.pitch ?? DEFAULT_POINT_PITCH, -90, -10));
+    const flight = this.#pointFlight;
+    const aimAt = (height: number, options: typeof callbacks): void => {
+      this.#camera.flyToBoundingSphere(
+        new BoundingSphere(Cartesian3.fromDegrees(target.lon, target.lat, height), 0),
+        {
+          ...options,
+          offset: new HeadingPitchRange(this.#camera.heading, pitch, range),
+        },
+      );
+    };
+    aimAt(aimed, {
       ...callbacks,
-      offset: new HeadingPitchRange(
-        this.#camera.heading,
-        toRadians(clamp(target.pitch ?? DEFAULT_POINT_PITCH, -90, -10)),
-        Math.max(target.range, MINIMUM_ZOOM_DISTANCE * 4),
-      ),
+      complete: () => {
+        if (exact === null) {
+          callbacks.complete();
+          return;
+        }
+        const arrived = Cartesian3.clone(this.#camera.positionWC);
+        void exact.then((height) => {
+          const stillHere =
+            !this.#destroyed &&
+            flight === this.#pointFlight &&
+            Cartesian3.equalsEpsilon(arrived, this.#camera.positionWC, 0, 0.5);
+          const drawn =
+            height === null ? Number.NaN : exaggerateHeight(height, exaggeration, relative);
+          if (!stillHere || !needsAimCorrection(aimed, drawn, range)) {
+            callbacks.complete();
+            return;
+          }
+          aimAt(drawn, { ...callbacks, duration: this.#reducedMotion() ? 0 : 0.8 });
+          this.#requestRender();
+        });
+      },
     });
   }
 

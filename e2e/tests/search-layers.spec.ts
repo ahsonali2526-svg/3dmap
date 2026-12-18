@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { api, startInLanguage } from './support/app';
 import { ADMIN_STATE } from './support/env';
-import { expect, openMap, requireData, settle, test, viewOf } from './support/map';
+import { expect, openMap, requireData, settle, test } from './support/map';
 import { text } from './support/translations';
 
 /**
@@ -27,6 +27,7 @@ async function layers(page: Page): Promise<LayerConfig[]> {
 }
 
 const searchInput = (page: Page) => page.getByTestId('map-search-input');
+const centre = (page: Page) => page.getByTestId('map-coordinates');
 
 test('searching for Lahore lists the city and flies there', async ({ page }) => {
   await openMap(page, '#v=69,30,6000000');
@@ -41,12 +42,9 @@ test('searching for Lahore lists the city and flies there', async ({ page }) => 
   await expect(page.getByTestId('map-search-results')).toContainText('OpenStreetMap');
 
   await option.click();
-  await expect
-    .poll(() => {
-      const view = viewOf(page.url());
-      return Math.abs(view.lon - 74.31) < 0.2 && Math.abs(view.lat - 31.57) < 0.2;
-    })
-    .toBe(true);
+  // The camera looks at the place from an angle, so it is the centre readout
+  // (the point in the middle of the screen) that lands on Lahore.
+  await expect(centre(page)).toHaveText(/31\.5\d*° N, 74\.3\d*° E/, { timeout: 60_000 });
   await expect(searchInput(page)).toHaveValue(/Lahore/);
 });
 
@@ -69,12 +67,7 @@ test('a typed position is offered without the server', async ({ page }) => {
     .getByRole('option')
     .filter({ hasText: text('en', 'map.search.goToPosition') });
   await option.click();
-  await expect
-    .poll(() => {
-      const view = viewOf(page.url());
-      return Math.abs(view.lon - 76.51) < 0.05 && Math.abs(view.lat - 35.88) < 0.05;
-    })
-    .toBe(true);
+  await expect(centre(page)).toHaveText(/35\.88\d*° N, 76\.51\d*° E/, { timeout: 60_000 });
 });
 
 test('the layers panel turns place names on, and says how to build missing data', async ({

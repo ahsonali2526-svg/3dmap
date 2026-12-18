@@ -59,6 +59,33 @@ export function metersPerPixel(
  * Vertical exaggeration scales heights about a reference height. This undoes
  * it: from a height on the drawn surface back to the true one.
  */
+/** The drawn height of a real height: the inverse of `unexaggerateHeight`. */
+export function exaggerateHeight(
+  height: number,
+  exaggeration: number,
+  relativeHeight: number,
+): number {
+  if (!(exaggeration > 0) || exaggeration === 1) return height;
+  return relativeHeight + (height - relativeHeight) * exaggeration;
+}
+
+/**
+ * Whether a flight that aimed at `aimedHeight` must be corrected once the
+ * ground under the target is known to be at `exactHeight` (both as drawn).
+ * Looking down at an angle, aiming too low puts the screen centre short of the
+ * place by about (error / tan(pitch)): at K2, aiming at the coarse terrain of a
+ * far-away view put the centre 3 km south of the summit. A miss smaller than
+ * 1% of the viewing distance, or 30 m, is not worth a second movement.
+ */
+export function needsAimCorrection(
+  aimedHeight: number,
+  exactHeight: number,
+  range: number,
+): boolean {
+  if (!Number.isFinite(aimedHeight) || !Number.isFinite(exactHeight)) return false;
+  return Math.abs(exactHeight - aimedHeight) > Math.max(30, range * 0.01);
+}
+
 export function unexaggerateHeight(
   drawnHeight: number,
   exaggeration: number,

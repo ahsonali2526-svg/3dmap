@@ -7,6 +7,8 @@ import {
   normalizeHeading,
   normalizeLongitude,
   unexaggerateHeight,
+  exaggerateHeight,
+  needsAimCorrection,
 } from './view-math';
 
 describe('normalizeHeading', () => {
@@ -94,5 +96,27 @@ describe('lookPitch (tilting in place, when the screen centre shows sky)', () =>
   it('below the flattest pitch the usual limit applies', () => {
     expect(lookPitch(-40, 10, FLATTEST)).toBe(-30);
     expect(lookPitch(-10, 10, FLATTEST)).toBe(FLATTEST);
+  });
+});
+
+describe('exaggerateHeight', () => {
+  it('is the inverse of unexaggerateHeight', () => {
+    expect(exaggerateHeight(4000, 3, 0)).toBe(12_000);
+    expect(exaggerateHeight(4000, 1, 0)).toBe(4000);
+    expect(unexaggerateHeight(exaggerateHeight(8611, 2.5, 100), 2.5, 100)).toBeCloseTo(8611, 9);
+  });
+});
+
+describe('needsAimCorrection', () => {
+  it('corrects a miss that would move the centre noticeably', () => {
+    // K2 seen from 12 km: aimed at 5,200 m of coarse terrain, the summit is at 8,611 m.
+    expect(needsAimCorrection(5200, 8611, 12_000)).toBe(true);
+  });
+  it('leaves small misses alone', () => {
+    expect(needsAimCorrection(210, 230, 12_000)).toBe(false);
+    expect(needsAimCorrection(0, 900, 200_000)).toBe(false);
+  });
+  it('never corrects on a missing height', () => {
+    expect(needsAimCorrection(Number.NaN, 8611, 12_000)).toBe(false);
   });
 });
